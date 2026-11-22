@@ -34,6 +34,13 @@ void platform_shot_folder(const char *dir) {
   (void)dir;
 }
 
+int platform_state_key(void) {
+  return 0;  // no window, no keys
+}
+
+void platform_drop_audio(void) {
+}
+
 void platform_close(void) {
 }
 

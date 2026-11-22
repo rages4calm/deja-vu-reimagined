@@ -70,8 +70,10 @@ add_executable(test_video_geometry tests/test_video_geometry.c)
 target_link_libraries(test_video_geometry PRIVATE dv_core)
 add_executable(test_assets tests/test_assets.c)
 target_link_libraries(test_assets PRIVATE dv_core)
+add_executable(test_state tests/test_state.c)
+target_link_libraries(test_state PRIVATE dv_core)
 foreach(target dv_core dejavu test_cpu6502 test_bridge test_sound test_game test_pointer test_apu test_palette
-        test_save_file test_config test_video_geometry test_text_fixes test_assets)
+        test_save_file test_config test_video_geometry test_text_fixes test_assets test_state)
   if(MSVC)
     target_compile_options(${target} PRIVATE /W4)
   else()
@@ -117,6 +119,8 @@ if(EXISTS "${DV_ROM}")
   set_tests_properties(pointer PROPERTIES TIMEOUT 120)
   add_test(NAME game_alone COMMAND test_game "${DV_ROM}")
   set_tests_properties(game_alone PROPERTIES TIMEOUT 300)  # a loop that never waits shows as this
+  # A kept moment replayed: F5 and F9, from the frame driver's side (src/main.c).
+  add_test(NAME state COMMAND test_state "${DV_ROM}")
   # Every data block -> editable text/PNG -> bytes again, checked against the ROM.
   add_test(NAME data_roundtrip COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/roundtrip.py
            --rom "${DV_ROM}" --out ${CMAKE_BINARY_DIR}/src)

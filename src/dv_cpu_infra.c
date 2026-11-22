@@ -6,6 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "apu.h"
 #include "coro.h"
 #include "cpu6502.h"
 #include "variables.h"
@@ -1549,4 +1550,93 @@ int emu_load(const EmuSnapshot *s) {
   in_nmi = s->in_nmi;
   failed = 0;
   return 0;
+}
+
+// ---- The moment between two frames -----------------------------------------------------------
+
+struct EmuState {
+  Coro *game;   // these bytes are its place on its stack, and no other run's game
+  int taken;
+  long frame;   // what frame the frame driver was finishing
+  Nes nes;
+  Apu apu;      // its samples buffer stays the frame driver's, and this run's address is it
+  int in_nmi, in_handler, ported_depth, outer_sp, c_ran;
+  int nmi_pending, jammed, failed;
+  uint64_t frame_start_cycle;
+  unsigned guards_since_wait, spin_passes;
+  void *coro;   // the game's pause: where it stands and its stack below, from coro.h
+};
+
+EmuState *emu_state_new(void) {
+  EmuState *s = calloc(1, sizeof(*s));
+  if(s && !(s->coro = malloc(game ? coro_state_size(game) : 0))) {
+    free(s);
+    return NULL;
+  }
+  return s;
+}
+
+void emu_state_free(EmuState *s) {
+  if(s) {
+    free(s->coro);
+    free(s);
+  }
+}
+
+int emu_state_capture(EmuState *s, long frame) {
+  if(!game) {
+    return -1;  // there's no game standing between frames
+  }
+  if(s->game != game) {  // a new game (emu_start) makes room for a new moment
+    void *bigger = realloc(s->coro, coro_state_size(game));
+    if(!bigger) {
+      return -1;
+    }
+    s->coro = bigger;
+    s->game = game;
+    s->taken = 0;
+  }
+  s->nes = g_nes;
+  s->apu = g_apu;
+  s->in_nmi = in_nmi;
+  s->in_handler = in_handler;
+  s->ported_depth = ported_depth;
+  s->outer_sp = outer_sp;
+  s->c_ran = c_ran;
+  s->nmi_pending = nmi_pending;
+  s->jammed = jammed;
+  s->failed = failed;
+  s->frame_start_cycle = frame_start_cycle;
+  s->guards_since_wait = guards_since_wait;
+  s->spin_passes = spin_passes;
+  s->frame = frame;
+  coro_take(game, s->coro);
+  s->taken = 1;
+  return 0;
+}
+
+int emu_state_restore(EmuState *s, long *frame) {
+  if(!s->taken || s->game != game) {
+    return -1;  // nothing kept, or kept by a game that's since been started over
+  }
+  g_nes = s->nes;
+  g_apu = s->apu;
+  in_nmi = s->in_nmi;
+  in_handler = s->in_handler;
+  ported_depth = s->ported_depth;
+  outer_sp = s->outer_sp;
+  c_ran = s->c_ran;
+  nmi_pending = s->nmi_pending;
+  jammed = s->jammed;
+  failed = s->failed;
+  frame_start_cycle = s->frame_start_cycle;
+  guards_since_wait = s->guards_since_wait;
+  spin_passes = s->spin_passes;
+  coro_put(game, s->coro);
+  *frame = s->frame;
+  return 0;
+}
+
+long emu_state_frame(const EmuState *s) {
+  return s->frame;
 }

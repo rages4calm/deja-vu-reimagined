@@ -88,3 +88,7 @@ int save_file_update(const char *path, const uint8_t *sram, char *err, size_t er
   memcpy(on_disk, sram, sizeof(on_disk));
   return 0;
 }
+
+void save_file_adopt(const uint8_t *sram) {
+  memcpy(on_disk, sram, sizeof(on_disk));
+}

@@ -64,6 +64,7 @@ static DvConfig settings;  // what dejavu.ini said, and what --widescreen and --
 static int fix_text;     // the settings' FixText
 static int mouse_and_touch;  // the settings' MouseAndTouch
 static int show_errors;  // playing in a window: an error that stops the game has to be seen
+static EmuState *kept;   // the moment F5 kept, if any: in this run only, so nothing frees it
 
 static void draw_picture(void) {
   ppu_render_frame(picture);
@@ -265,7 +266,7 @@ static void usage(FILE *f) {
              "screen,\n"
              "       P pauses, and F12 saves a picture of the window in the screenshots folder next "
              "to\n"
-             "       the program)\n");
+             "       the program; F5 keeps the moment and F9 goes back to it, in this window only)\n");
 }
 
 int main(int argc, char **argv) {
@@ -393,7 +394,8 @@ int main(int argc, char **argv) {
 
   int status = 0;
   uint8_t pad = 0;
-  for(long frame = 0; frames < 0 || frame < frames; frame++) {
+  long frame = 0;  // F9 puts it back, so it lives outside the loop that counts it
+  for(; frames < 0 || frame < frames; frame++) {
     g_nes.pad[0] = movie ? (frame < movie_frames ? movie[frame] : 0) : pad | pointer_pad();
     if(emu_run_frame(err, sizeof(err))) {
       char message[1300];
@@ -432,6 +434,30 @@ int main(int argc, char **argv) {
     }
     if(!window && last && screenshot) {
       write_screenshot(screenshot);
+    }
+    // Between frames is where all of the game stands still, so it's where F5 can keep the moment
+    // whole and F9 put it back whole — the game's own stack included, which is why the kept moment
+    // belongs to this window and dies with it.
+    int kept_key = platform_state_key();
+    if(kept_key == 1) {
+      if(!kept) {
+        kept = emu_state_new();
+      }
+      if(kept && !emu_state_capture(kept, frame)) {
+        puts("dejavu: kept this moment: F9 goes back to it");
+      } else {
+        puts("dejavu: there was no room to keep the moment");
+      }
+    } else if(kept_key == 2) {
+      long back;
+      if(kept && !emu_state_restore(kept, &back)) {
+        frame = back;  // the loop counts on, and the frame after the kept one is next
+        save_file_adopt(g_nes.sram);  // the save file is the game's saving to move, not this rewind's
+        platform_drop_audio();
+        puts("dejavu: back to the moment F5 kept");
+      } else {
+        puts("dejavu: F5 hasn't kept a moment yet");
+      }
     }
   }
   update_save(save_path);

@@ -333,4 +333,17 @@ typedef struct EmuSnapshot {
 int emu_save(EmuSnapshot *s);
 int emu_load(const EmuSnapshot *s);
 
+// Everything the game is between two frames: the console, the sound, the C side's place in
+// the half-run frame, and the game's own stack, which emu_save can't hold. A frame driver
+// takes one between frames and puts it back between frames, and the game goes on from the
+// first moment as if the second never happened. It is good in this run only: the stack it
+// holds is C's own, holding addresses that live in this program and nowhere else.
+typedef struct EmuState EmuState;
+
+EmuState *emu_state_new(void);                    // room for one moment; NULL if there's none
+void emu_state_free(EmuState *s);
+int emu_state_capture(EmuState *s, long frame);   // between frames: 0, -1 if there's no room
+int emu_state_restore(EmuState *s, long *frame);  // back there: 0, -1 if nothing's kept
+long emu_state_frame(const EmuState *s);          // the frame number that was kept
+
 #endif  // DV_CPU_INFRA_H

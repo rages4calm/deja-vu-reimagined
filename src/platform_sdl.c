@@ -50,12 +50,19 @@ static int key_count[kDvKeyCount];
 static int volume_percent = 100;  // the settings' Volume: how loud the card gets what it's given
 // P pauses and F12 takes a picture, which is where these live.
 static int paused;
+static int kept_key;  // 1 if F5 asked to keep this moment, 2 if F9 asked to go back to it
 static char shot_dir[1100];    // the screenshots folder, next to the program (platform_shot_folder)
 static int shot_dir_tried;
 static unsigned shot_count;    // so two pictures in one second still get two files
 static char pending_shot[1200];  // a picture asked for, to write at the next draw
 
 // Where F12's pictures go: a screenshots folder next to the program, like the saves folder.
+int platform_state_key(void) {
+  int asked = kept_key;
+  kept_key = 0;  // read once: the frame driver acts on it once
+  return asked;
+}
+
 void platform_shot_folder(const char *dir) {
   snprintf(shot_dir, sizeof(shot_dir), "%s%s", dir, "screenshots");
 }
@@ -285,6 +292,12 @@ void platform_queue_audio(const int16_t *samples, size_t count) {
   }
 }
 
+void platform_drop_audio(void) {
+  if(audio) {
+    SDL_ClearQueuedAudio(audio);  // what's queued is the sound of frames that won't come
+  }
+}
+
 void platform_show_error(const char *message) {
 #if defined(NDEBUG) && defined(_WIN32)
   SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Deja Vu", message, NULL);
@@ -422,6 +435,10 @@ static void pointer_event(const SDL_Event *event) {
       }
       if(event->key.keysym.scancode == SDL_SCANCODE_F12) {
         take_shot();  // a picture of the window, no settings to turn on
+      }
+      if(event->key.keysym.scancode == SDL_SCANCODE_F5 || event->key.keysym.scancode == SDL_SCANCODE_F9) {
+        // The frame driver keeps and returns to a moment, between frames; this only remembers asking.
+        kept_key = event->key.keysym.scancode == SDL_SCANCODE_F5 ? 1 : 2;
       }
       if(event->key.keysym.scancode == SDL_SCANCODE_P) {
         paused = !paused;  // P is none of the game's keys, so this is purely the window's

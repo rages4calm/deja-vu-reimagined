@@ -33,6 +33,14 @@ void platform_capture_mouse(void);
 // (main.c). Call after platform_open, before the first platform_frame.
 void platform_shot_folder(const char *dir);
 
+// The frame driver's rewind keys: 1 for F5 (keep this moment), 2 for F9 (go back to the kept
+// one), 0 for nothing asked. Reading one here is reading it once; a no-window run never has one.
+int platform_state_key(void);
+
+// Forgets the sound the card has been given but hasn't played: after going back to a kept
+// moment, that sound is from a future that isn't coming.
+void platform_drop_audio(void);
+
 void platform_close(void);
 
 // Shows an error that stops the game where the player will see it: a message box in a release build on

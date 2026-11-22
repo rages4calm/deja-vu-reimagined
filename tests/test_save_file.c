@@ -166,6 +166,24 @@ static void test_replace(void) {
   CHECK(!exists(new_path));
 }
 
+// Putting a kept moment back is not saving: the save RAM is behind the file, and the file
+// stays as the game left it — newer — until the game saves something new.
+static void test_adopt(void) {
+  clean();
+  CHECK(save_file_load(save_path, sram, err, sizeof(err)) == 0);
+  memcpy(sram, image, kSaveSize);
+  CHECK(save_file_update(save_path, sram, err, sizeof(err)) == 0);  // the game saved the kept moment
+  memcpy(sram, other, kSaveSize);
+  CHECK(save_file_update(save_path, sram, err, sizeof(err)) == 0);  // and saved on past it
+  memcpy(sram, image, kSaveSize);  // the moment is put back, and the save RAM is behind
+  save_file_adopt(sram);
+  CHECK(save_file_update(save_path, sram, err, sizeof(err)) == 0);
+  CHECK(file_is(save_path, other, kSaveSize));  // a rewind moved nothing
+  sram[100] ^= 0xFF;  // the game saves something new, and that does move it
+  CHECK(save_file_update(save_path, sram, err, sizeof(err)) == 0);
+  CHECK(file_is(save_path, sram, kSaveSize));
+}
+
 int main(int argc, char **argv) {
   if(argc != 2) {
     fprintf(stderr, "usage: test_save_file DIR\n");
@@ -184,6 +202,7 @@ int main(int argc, char **argv) {
   test_wrong_sizes();
   test_cant_write();
   test_replace();
+  test_adopt();
   test_make_dir(argv[1]);
   clean();
   if(failures) {
