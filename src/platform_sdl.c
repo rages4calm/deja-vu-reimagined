@@ -2,9 +2,11 @@
 #include "platform.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <time.h>
 
+#include "png.h"
 #include "pointer.h"
 #include "save_file.h"
 #include "video_geometry.h"
@@ -48,6 +50,7 @@ static int fullscreen_shown;   // what the window is doing now
 static SDL_Scancode key_codes[kDvKeyCount][kKeysPerButton];
 static int key_count[kDvKeyCount];
 static int volume_percent = 100;  // the settings' Volume: how loud the card gets what it's given
+static int muted;                 // M, again M: silence in between
 // P pauses and F12 takes a picture, which is where these live.
 static int paused;
 static int kept_key;  // 1 if F5 asked to keep this moment, 2 if F9 asked to go back to it
@@ -264,8 +267,8 @@ static unsigned audio_waiting(void) {
 }
 
 void platform_queue_audio(const int16_t *samples, size_t count) {
-  if(!audio) {
-    return;
+  if(!audio || muted) {
+    return;  // M: what the game makes isn't going to the card, and can't arrive late
   }
   // Volume is ours to apply, not the card's: it costs one multiply per sample, works on every sound
   // card SDL can open, and 100 gets here is the samples exactly as the game made them.
@@ -346,6 +349,33 @@ static uint8_t read_buttons(void) {
   return pad;
 }
 
+// The same picture as a PNG beside the BMP: same name, .png on the end, the window's pixels as
+// truecolor. A file too big for the buffer isn't a disaster — the BMP is already written.
+static void write_picture_png(const char *bmp_path, const SDL_Surface *surface, int width, int height) {
+  size_t base = strlen(bmp_path);
+  char png_path[1200];
+  if(base < 5 || strcmp(bmp_path + base - 4, ".bmp") || base - 4 >= sizeof(png_path) - 5) {
+    return;  // not a name this can put .png on; the picture still has its BMP
+  }
+  snprintf(png_path, sizeof(png_path), "%.*s.png", (int)(base - 4), bmp_path);
+  size_t size = (size_t)width * (size_t)height * 3;
+  uint8_t *rgb = malloc(size);
+  if(!rgb) {
+    return;
+  }
+  for(int y = 0; y < height; y++) {
+    const uint32_t *row = (const uint32_t *)((const uint8_t *)surface->pixels + (size_t)y * surface->pitch);
+    uint8_t *out = rgb + (size_t)y * (size_t)width * 3;
+    for(int x = 0; x < width; x++) {
+      out[x * 3] = (uint8_t)(row[x] >> 16);      // red
+      out[x * 3 + 1] = (uint8_t)(row[x] >> 8);   // green
+      out[x * 3 + 2] = (uint8_t)row[x];          // blue
+    }
+  }
+  png_write_rgb(png_path, rgb, width, height, width * 3);
+  free(rgb);
+}
+
 static void write_screenshot(const char *path) {
   int width, height;
   SDL_GetRendererOutputSize(renderer, &width, &height);
@@ -353,6 +383,7 @@ static void write_screenshot(const char *path) {
   if(surface && !SDL_RenderReadPixels(renderer, NULL, SDL_PIXELFORMAT_ARGB8888, surface->pixels,
                                       surface->pitch)) {
     SDL_SaveBMP(surface, path);
+    write_picture_png(path, surface, width, height);  // the same picture again, in the format people share
   }
   SDL_FreeSurface(surface);
 }
@@ -439,6 +470,13 @@ static void pointer_event(const SDL_Event *event) {
       if(event->key.keysym.scancode == SDL_SCANCODE_F5 || event->key.keysym.scancode == SDL_SCANCODE_F9) {
         // The frame driver keeps and returns to a moment, between frames; this only remembers asking.
         kept_key = event->key.keysym.scancode == SDL_SCANCODE_F5 ? 1 : 2;
+      }
+      if(event->key.keysym.scancode == SDL_SCANCODE_M) {
+        muted = !muted;  // M is none of the game's default keys either
+        if(audio) {
+          SDL_ClearQueuedAudio(audio);  // even the half-second already past shouldn't sound
+        }
+        puts(muted ? "dejavu: sound off" : "dejavu: sound on");
       }
       if(event->key.keysym.scancode == SDL_SCANCODE_P) {
         paused = !paused;  // P is none of the game's keys, so this is purely the window's

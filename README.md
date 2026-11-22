@@ -81,7 +81,8 @@ let it go, for example to move or close the window, and click in the window to t
 screen, the cursor follows your finger and lifting it clicks, and touching with a second finger is B.
 
 To quit, close the window. Your save is written when the game stops. `P` pauses and unpauses at any
-time, and `F12` saves a picture of the window in the `screenshots` folder next to the program.
+time, `M` mutes and unmutes, and `F12` saves a picture of the window — a `.bmp` and a `.png` side by
+side — in the `screenshots` folder next to the program.
 
 `F5` keeps the moment you're in and `F9` goes back to it — for going over a hard passage or an
 experiment, not for saving: the moment lives in the window and dies with it, and it never touches
@@ -126,7 +127,8 @@ you update, copy it to `dejavu.user.ini` there: the game reads that one instead.
 | `Widescreen` | `off` | The frame the game is drawn in, for a wide monitor: `off` (the NES's own), `fit` (as wide as the window), or a ratio like `16:9`. Pixels are never stretched, and a room's screen spreads out into the extra width (see [docs/display.md](docs/display.md)). It doesn't affect saves. |
 | `Fullscreen` | `0` | `0` a window, `1` the whole desktop, `2` the monitor's own mode. `F11` and `Alt+Enter` switch to the window while playing and back to this on the next start. |
 | `IntegerScale` | `1` | With `1` the picture is only ever 2x, 3x, 4x its size, the sharpest it gets. With `0` it fills the window or screen exactly. Pixels stay square either way. |
-| `Volume` | `100` | How loud, in percent: `100` is exactly what the game made, `0` is silence. The same sounds at the same times at any setting, and `--audio-wav` is always the game's own samples. |
+| `Volume` | `100` | How loud, in percent: `100` is exactly what the game made, `0` is silence. The same sounds at the same times at any setting, and `--audio-wav` is always the game's own samples. `M` mutes and unmutes while playing. |
+| `SwapAB` | `0` | With `1`, B does A's work and A does B's — keys, controller and mouse together, for hands whose fingers rest the other way round. Recorded movies and saves are untouched. |
 | `KeyUp` ... `KeySelect` | arrows, WASD... | The keys each NES button answers to, by name (`x`, `kp_enter`, `right shift`, ...), up to four per button, separated by commas. A game controller always works whatever you write. |
 
 ## How close is it to the NES?

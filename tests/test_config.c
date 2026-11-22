@@ -61,6 +61,7 @@ int main(int argc, char **argv) {
     CHECK(d.ratio_w == kRatioStock && d.ratio_h == kRatioStock);  // the NES's own frame
     CHECK(d.fullscreen == 0 && d.integer_scale == 1);
     CHECK(d.volume == 100);  // as loud as the game made it
+    CHECK(d.swap_ab == 0);   // the buttons as the controller names them
     CHECK(!strcmp(d.keys[kDvKeyUp], "up, w") && !strcmp(d.keys[kDvKeyDown], "down, s"));
     CHECK(!strcmp(d.keys[kDvKeyA], "x") && !strcmp(d.keys[kDvKeySelect], "right shift"));
   }
@@ -123,6 +124,11 @@ int main(int argc, char **argv) {
 
   // The keys. The names are SDL's; which ones are real is the window's business, not this file's.
   {
+    CHECK(read_settings("[Controls]\nSwapAB = 1\n").swap_ab == 1);
+    CHECK(read_settings("[Controls]\nSwapAB = 0\n").swap_ab == 0);
+    CHECK(read_settings("[Controls]\nSwapAB = 2\n").swap_ab == 0);  // not the switch's own numbers
+    DvConfig both = read_settings("[Controls]\nSwapAB = 1\nKeyA = c\n");
+    CHECK(both.swap_ab == 1 && !strcmp(both.keys[kDvKeyA], "c"));  // one doesn't hide the other
     DvConfig keys = read_settings("[Controls]\nKeyA = c\nKeyUp = keypad 8\n");
     CHECK(!strcmp(keys.keys[kDvKeyA], "c"));
     CHECK(!strcmp(keys.keys[kDvKeyUp], "keypad 8"));

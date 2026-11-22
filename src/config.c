@@ -87,6 +87,7 @@ void config_defaults(DvConfig *config) {
   config->fullscreen = 0;
   config->integer_scale = 1;  // every pixel of the game the same size on the screen
   config->volume = 100;       // as loud as the game made it
+  config->swap_ab = 0;        // the buttons as the controller names them
   for(int i = 0; i < kDvKeyCount; i++) {
     snprintf(config->keys[i], kDvKeyNamesSize, "%s", kKeys[i]);
   }
@@ -128,6 +129,9 @@ static int apply(DvConfig *config, const char *section, const char *key, const c
   }
   if(same_text(section, "Sound") && same_text(key, "Volume")) {
     return parse_count(value, 0, 100, &config->volume);
+  }
+  if(same_text(section, "Controls") && same_text(key, "SwapAB")) {
+    return parse_bool(value, &config->swap_ab);
   }
   if(same_text(section, "Controls")) {
     int which = key_setting(key);

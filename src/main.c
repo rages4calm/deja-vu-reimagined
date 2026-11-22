@@ -70,6 +70,12 @@ static void draw_picture(void) {
   ppu_render_frame(picture);
 }
 
+// SwapAB: what the player holds as A plays B and the other way round, on keys, controller and
+// mouse alike. A movie's buttons are not touched: they belong to the game, not to one hand.
+static uint8_t swap_a_b(uint8_t buttons) {
+  return (uint8_t)((buttons & ~0x03u) | ((buttons & 0x01) << 1) | ((buttons & 0x02) >> 1));
+}
+
 // Says what stopped the game. Whoever double-clicked the program would never see the console's text.
 static void report_error(const char *message) {
   fprintf(stderr, "dejavu: %s\n", message);
@@ -264,9 +270,9 @@ static void usage(FILE *f) {
              "controller\n"
              "      (dejavu.ini's [Controls] section names other keys; F11 or Alt+Enter is full "
              "screen,\n"
-             "       P pauses, and F12 saves a picture of the window in the screenshots folder next "
-             "to\n"
-             "       the program; F5 keeps the moment and F9 goes back to it, in this window only)\n");
+             "       P pauses and M mutes, and F12 saves a picture of the window, as a .bmp and a\n"
+             "       .png, in the screenshots folder next to the program; F5 keeps the moment and\n"
+             "       F9 goes back to it, in this window only)\n");
 }
 
 int main(int argc, char **argv) {
@@ -396,7 +402,8 @@ int main(int argc, char **argv) {
   uint8_t pad = 0;
   long frame = 0;  // F9 puts it back, so it lives outside the loop that counts it
   for(; frames < 0 || frame < frames; frame++) {
-    g_nes.pad[0] = movie ? (frame < movie_frames ? movie[frame] : 0) : pad | pointer_pad();
+    g_nes.pad[0] = movie ? (frame < movie_frames ? movie[frame] : 0)
+                         : (settings.swap_ab ? swap_a_b(pad | pointer_pad()) : pad | pointer_pad());
     if(emu_run_frame(err, sizeof(err))) {
       char message[1300];
       snprintf(message, sizeof(message), "frame %ld: %s", frame, err);
