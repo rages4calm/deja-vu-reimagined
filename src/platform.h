@@ -29,6 +29,10 @@ int platform_frame(const uint32_t *rgb, uint8_t *pad, const char *screenshot);
 // its own. Esc lets it go, and a click in the window takes it back.
 void platform_capture_mouse(void);
 
+// Where F12's pictures go: a screenshots folder is made in this directory, as the saves folder is
+// (main.c). Call after platform_open, before the first platform_frame.
+void platform_shot_folder(const char *dir);
+
 void platform_close(void);
 
 // Shows an error that stops the game where the player will see it: a message box in a release build on

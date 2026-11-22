@@ -30,6 +30,10 @@ int platform_frame(const uint32_t *rgb, uint8_t *pad, const char *screenshot) {
 void platform_capture_mouse(void) {
 }
 
+void platform_shot_folder(const char *dir) {
+  (void)dir;
+}
+
 void platform_close(void) {
 }
 

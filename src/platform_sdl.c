@@ -3,8 +3,10 @@
 
 #include <stdio.h>
 #include <string.h>
+#include <time.h>
 
 #include "pointer.h"
+#include "save_file.h"
 #include "video_geometry.h"
 
 #define SDL_MAIN_HANDLED
@@ -35,6 +37,7 @@ static SDL_AudioDeviceID audio;
 static unsigned audio_rate;
 static int audio_started;
 static int mouse_captured;
+static int running;  // 0 once the window is closed, said by pump_events
 // The frame the picture is drawn in, and how the window is shown (src/video_geometry.h). Both are
 // settings, and a window being dragged changes the frame when the setting says "fit".
 static int frame_width = kPictureWidth;
@@ -44,6 +47,31 @@ static int fullscreen_shown;   // what the window is doing now
 // The keys for each NES button, by the names the settings gave (src/config.h).
 static SDL_Scancode key_codes[kDvKeyCount][kKeysPerButton];
 static int key_count[kDvKeyCount];
+static int volume_percent = 100;  // the settings' Volume: how loud the card gets what it's given
+// P pauses and F12 takes a picture, which is where these live.
+static int paused;
+static char shot_dir[1100];    // the screenshots folder, next to the program (platform_shot_folder)
+static int shot_dir_tried;
+static unsigned shot_count;    // so two pictures in one second still get two files
+static char pending_shot[1200];  // a picture asked for, to write at the next draw
+
+// Where F12's pictures go: a screenshots folder next to the program, like the saves folder.
+void platform_shot_folder(const char *dir) {
+  snprintf(shot_dir, sizeof(shot_dir), "%s%s", dir, "screenshots");
+}
+
+// Named at the press; written at the next draw, where the renderer's buffer holds a whole frame.
+static void take_shot(void) {
+  if(pending_shot[0] || !shot_dir[0]) {
+    return;
+  }
+  if(!shot_dir_tried) {
+    shot_dir_tried = 1;  // it's no error if it's already there, and no disaster if it can't be made
+    save_file_make_dir(shot_dir);  // the same two lines that make the saves folder
+  }
+  snprintf(pending_shot, sizeof(pending_shot), "%s%sdejavu-%ld-%u.bmp", shot_dir,
+           "/", (long)time(NULL), ++shot_count);
+}
 
 // One name out of "up, w": with the spaces around it gone, which is what SDL looks names up by.
 static char *next_name(char **where) {
@@ -159,6 +187,7 @@ static void set_fullscreen(int mode) {
 
 int platform_open(int scale, const DvConfig *settings) {
   read_key_names(settings);
+  volume_percent = settings->volume;
   ratio_w = settings->ratio_w;
   ratio_h = settings->ratio_h;
   fullscreen_wanted = settings->fullscreen;
@@ -200,6 +229,7 @@ int platform_open(int scale, const DvConfig *settings) {
   }
   set_frame();
   next_frame = SDL_GetPerformanceCounter();
+  running = 1;
   return 0;
 }
 
@@ -229,6 +259,18 @@ static unsigned audio_waiting(void) {
 void platform_queue_audio(const int16_t *samples, size_t count) {
   if(!audio) {
     return;
+  }
+  // Volume is ours to apply, not the card's: it costs one multiply per sample, works on every sound
+  // card SDL can open, and 100 gets here is the samples exactly as the game made them.
+  if(volume_percent != 100) {
+    static int16_t quieter[4096];  // the most any caller hands over
+    if(count > sizeof(quieter) / sizeof(quieter[0])) {
+      count = sizeof(quieter) / sizeof(quieter[0]);  // can't happen; said so the buffer can't be
+    }
+    for(size_t i = 0; i < count; i++) {
+      quieter[i] = (int16_t)(samples[i] * volume_percent / 100);
+    }
+    samples = quieter;
   }
   unsigned frame = audio_rate / 60;
   if(audio_waiting() > frame * kAudioMaxFrames) {
@@ -378,6 +420,12 @@ static void pointer_event(const SDL_Event *event) {
           (event->key.keysym.mod & (KMOD_ALT | KMOD_GUI)))) {
         set_fullscreen(fullscreen_shown ? 0 : fullscreen_wanted ? fullscreen_wanted : 1);
       }
+      if(event->key.keysym.scancode == SDL_SCANCODE_F12) {
+        take_shot();  // a picture of the window, no settings to turn on
+      }
+      if(event->key.keysym.scancode == SDL_SCANCODE_P) {
+        paused = !paused;  // P is none of the game's keys, so this is purely the window's
+      }
       break;
     case SDL_WINDOWEVENT:
       // The frame follows the window when it is dragged, and when full screen changes its size.
@@ -390,8 +438,9 @@ static void pointer_event(const SDL_Event *event) {
   }
 }
 
-int platform_frame(const uint32_t *rgb, uint8_t *pad, const char *screenshot) {
-  int running = 1;
+// The window's and the controller's news, including all of what pointer_event is about. A closed
+// window is remembered here so the paused hold below can end on it too.
+static void pump_events(void) {
   SDL_Event event;
   while(SDL_PollEvent(&event)) {
     if(event.type == SDL_QUIT) {
@@ -406,8 +455,11 @@ int platform_frame(const uint32_t *rgb, uint8_t *pad, const char *screenshot) {
       pointer_event(&event);
     }
   }
-  *pad = read_buttons();
+}
 
+// The picture in the window, its parts where video_pieces says they go. Screenshots are written here
+// because at this moment the renderer's buffer holds one whole frame: the one about to be shown.
+static void draw_frame(const uint32_t *rgb, const char *screenshot) {
   SDL_UpdateTexture(texture, NULL, rgb, kPictureWidth * (int)sizeof(rgb[0]));
   SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
   SDL_RenderClear(renderer);
@@ -425,7 +477,39 @@ int platform_frame(const uint32_t *rgb, uint8_t *pad, const char *screenshot) {
   if(screenshot) {
     write_screenshot(screenshot);
   }
+  if(pending_shot[0]) {
+    write_screenshot(pending_shot);
+    pending_shot[0] = 0;
+  }
   SDL_RenderPresent(renderer);
+}
+
+// While paused: the same picture goes on being drawn, buttons are not read, the game does not step,
+// and the queued sound is dropped so that what you hear after P picks up from now, not from before.
+// The next frame's own catch-up guard keeps the clock from racing after a long pause.
+static void hold_paused(const uint32_t *rgb) {
+  if(audio) {
+    SDL_ClearQueuedAudio(audio);
+    SDL_PauseAudioDevice(audio, 1);
+  }
+  while(paused && running) {
+    SDL_Delay(10);  // prompt enough to feel live, slow enough that the window isn't being spun
+    pump_events();
+    draw_frame(rgb, NULL);
+  }
+  if(audio && audio_started) {
+    SDL_PauseAudioDevice(audio, 0);
+  }
+}
+
+int platform_frame(const uint32_t *rgb, uint8_t *pad, const char *screenshot) {
+  pump_events();
+  *pad = read_buttons();
+
+  draw_frame(rgb, screenshot);
+  if(paused) {
+    hold_paused(rgb);
+  }
 
   // To the frame's time: most of the way asleep, the rest watching the clock.
   Uint64 frequency = SDL_GetPerformanceFrequency();

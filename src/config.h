@@ -20,6 +20,7 @@ typedef struct DvConfig {
   int ratio_w, ratio_h;
   int fullscreen;  // [Display] Fullscreen: 0 a window, 1 the whole desktop, 2 the monitor's own mode
   int integer_scale;  // [Display] IntegerScale: only whole multiples of the NES's pixels
+  int volume;  // [Sound] Volume: percent of the game's own loudness, 0 to 100
   // [Controls] Key*: the keys for each NES button, by the names SDL gives them, because that is what
   // the window looks them up by (src/platform_sdl.c). A name it doesn't know is reported and left out.
   char keys[kDvKeyCount][kDvKeyNamesSize];

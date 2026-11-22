@@ -60,6 +60,7 @@ int main(int argc, char **argv) {
     CHECK(d.fix_bugs == 0 && d.fix_text == 0 && d.mouse_and_touch == 0);
     CHECK(d.ratio_w == kRatioStock && d.ratio_h == kRatioStock);  // the NES's own frame
     CHECK(d.fullscreen == 0 && d.integer_scale == 1);
+    CHECK(d.volume == 100);  // as loud as the game made it
     CHECK(!strcmp(d.keys[kDvKeyUp], "up, w") && !strcmp(d.keys[kDvKeyDown], "down, s"));
     CHECK(!strcmp(d.keys[kDvKeyA], "x") && !strcmp(d.keys[kDvKeySelect], "right shift"));
   }
@@ -104,6 +105,20 @@ int main(int argc, char **argv) {
     // Nothing about the screen in a file changes anything else about it.
     DvConfig none = read_settings("");
     CHECK(none.ratio_w == kRatioStock && none.fullscreen == 0 && none.integer_scale == 1);
+  }
+
+  // The sound. A number of percent, and only a number: "yes" would read as 1, which would be near
+  // silence, and nobody means that.
+  {
+    CHECK(read_settings("[Sound]\nVolume = 60\n").volume == 60);
+    CHECK(read_settings("[Sound]\nVolume = 0\n").volume == 0);
+    CHECK(read_settings("[Sound]\nVolume = 101\n").volume == 100);  // over the top: keeps its default
+    CHECK(read_settings("[Sound]\nVolume = yes\n").volume == 100);
+    CHECK(read_settings("[Sound]\nVolume = -1\n").volume == 100);
+    CHECK(read_settings("[Sound]\nVolume = 100\n").volume == 100);
+    // Sections mind their own: a screen setting read under [Sound] is nothing, and the rest counts.
+    DvConfig mixed = read_settings("[Sound]\nVolume = 60\nFullscreen = 1\n[Display]\nFullscreen = 1\n");
+    CHECK(mixed.volume == 60 && mixed.fullscreen == 1);
   }
 
   // The keys. The names are SDL's; which ones are real is the window's business, not this file's.

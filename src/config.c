@@ -60,6 +60,18 @@ static int parse_number(const char *text, int low, int high, int *v) {
   return 1;
 }
 
+// A whole number between `low` and `high`, and only one written as a number: a yes here would read
+// as a 1, which for Volume would be near-silence, so the words stay out.
+static int parse_count(const char *text, int low, int high, int *v) {
+  char *end;
+  long value = strtol(text, &end, 10);
+  if(*end || end == text || value < low || value > high) {
+    return 0;
+  }
+  *v = (int)value;
+  return 1;
+}
+
 // The keys the game answers to unless the file says otherwise. The first of each is what the README's
 // Controls table promises; the rest are for hands that rest somewhere else. Escape is not one of them:
 // with the mouse on it lets the mouse go (src/platform_sdl.c).
@@ -74,6 +86,7 @@ void config_defaults(DvConfig *config) {
   config->ratio_h = kRatioStock;
   config->fullscreen = 0;
   config->integer_scale = 1;  // every pixel of the game the same size on the screen
+  config->volume = 100;       // as loud as the game made it
   for(int i = 0; i < kDvKeyCount; i++) {
     snprintf(config->keys[i], kDvKeyNamesSize, "%s", kKeys[i]);
   }
@@ -112,6 +125,9 @@ static int apply(DvConfig *config, const char *section, const char *key, const c
   }
   if(same_text(section, "Display") && same_text(key, "IntegerScale")) {
     return parse_bool(value, &config->integer_scale);
+  }
+  if(same_text(section, "Sound") && same_text(key, "Volume")) {
+    return parse_count(value, 0, 100, &config->volume);
   }
   if(same_text(section, "Controls")) {
     int which = key_setting(key);

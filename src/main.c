@@ -261,7 +261,11 @@ static void usage(FILE *f) {
              "             [--widescreen off|fit|16:9|21:9|32:9] [--fullscreen]\n"
              "keys: arrows or WASD, X = A, Z = B, Enter = Start, right Shift = Select; or a game "
              "controller\n"
-             "      (dejavu.ini's [Controls] section names other keys; F11 or Alt+Enter is full screen)\n");
+             "      (dejavu.ini's [Controls] section names other keys; F11 or Alt+Enter is full "
+             "screen,\n"
+             "       P pauses, and F12 saves a picture of the window in the screenshots folder next "
+             "to\n"
+             "       the program)\n");
 }
 
 int main(int argc, char **argv) {
@@ -322,6 +326,7 @@ int main(int argc, char **argv) {
   if(load_settings(config_path, dir)) {
     return 1;
   }
+  platform_shot_folder(dir);  // F12's pictures go under the program, like the saves folder does
   // What you said this time wins over what the file says.
   if(fullscreen) {
     settings.fullscreen = 1;
