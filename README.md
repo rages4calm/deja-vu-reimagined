@@ -64,14 +64,15 @@ It has been played on Windows. Linux builds are tested automatically, and macOS 
 
 | NES | Keyboard | Game controller |
 |---|---|---|
-| D-pad | Arrow keys | D-pad or left stick |
+| D-pad | Arrow keys or WASD | D-pad or left stick |
 | A | X | Right face button |
 | B | Z | Bottom face button |
-| Start | Enter | Start or Menu |
+| Start | Enter or keypad Enter | Start or Menu |
 | Select | Right Shift | Back or View |
 
 Use the d-pad to move the cursor around the picture, the commands and your inventory, and press A to
-click.
+click. Any of these keys can be changed, and up to four keys given to one button, in the `[Controls]`
+section of `dejavu.ini` (see [Settings](#settings)).
 
 You can also turn on the mouse and touch screens, with `MouseAndTouch` under [Settings](#settings). The
 game's cursor then follows the pointer on every screen, and menus choose the row under it. The left button
@@ -104,6 +105,8 @@ In these examples, `dejavu` means the program, so use its full path unless you'r
 | `--scale N` | Sets the window to N times the NES picture (the default is 3). You can also resize the window by dragging it. |
 | `--save FILE` | Uses this save file. |
 | `--config FILE` | Uses this settings file. |
+| `--widescreen RATIO` | Draws the game in a wider frame, for a wide monitor: `off`, `fit`, or a ratio like `16:9`. The pixels stay square, and a room's screen spreads out to fill it (see [docs/display.md](docs/display.md)). |
+| `--fullscreen` | Shows the game on the whole desktop. `F11` and `Alt+Enter` also switch between window and full screen while playing. |
 | `--help` | Lists every option. |
 
 ## Settings
@@ -115,6 +118,10 @@ you update, copy it to `dejavu.user.ini` there: the game reads that one instead.
 | `FixText` | `0` | With `1`, corrects the original's typos, grammar, punctuation and inconsistent spellings. It doesn't affect saves. |
 | `FixBugs` | `0` | With `1`, fixes the original's save check, where a damaged save file is erased or hangs the game, and the capsule warp, which breaks the room you are in when you use the capsules on medicine you haven't taken. Speedruns use that warp. |
 | `MouseAndTouch` | `0` | With `1`, you can play with the mouse or a touch screen as well as the buttons (see [Controls](#controls)). It doesn't affect saves, and `--movie` ignores it. |
+| `Widescreen` | `off` | The frame the game is drawn in, for a wide monitor: `off` (the NES's own), `fit` (as wide as the window), or a ratio like `16:9`. Pixels are never stretched, and a room's screen spreads out into the extra width (see [docs/display.md](docs/display.md)). It doesn't affect saves. |
+| `Fullscreen` | `0` | `0` a window, `1` the whole desktop, `2` the monitor's own mode. `F11` and `Alt+Enter` switch to the window while playing and back to this on the next start. |
+| `IntegerScale` | `1` | With `1` the picture is only ever 2x, 3x, 4x its size, the sharpest it gets. With `0` it fills the window or screen exactly. Pixels stay square either way. |
+| `KeyUp` ... `KeySelect` | arrows, WASD... | The keys each NES button answers to, by name (`x`, `kp_enter`, `right shift`, ...), up to four per button, separated by commas. A game controller always works whatever you write. |
 
 ## How close is it to the NES?
 The game was compared frame by frame with the original running in the Mesen2 emulator, using two recorded
