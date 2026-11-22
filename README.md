@@ -83,6 +83,10 @@ screen, the cursor follows your finger and lifting it clicks, and touching with 
 To quit, close the window. Your save is written when the game stops. `P` pauses and unpauses at any
 time, and `F12` saves a picture of the window in the `screenshots` folder next to the program.
 
+`F5` keeps the moment you're in and `F9` goes back to it — for going over a hard passage or an
+experiment, not for saving: the moment lives in the window and dies with it, and it never touches
+your save file ([Kept moments](docs/saves.md#kept-moments)).
+
 ## Saves
 Your save is `saves/dejavu.sav` next to the program. To use another file, choose it with `--save`:
 

@@ -86,6 +86,29 @@ all 4 bad the file is erased, as without it, and an undamaged file plays out byt
 the fix on there is no reference to compare with, so the fixed code rests on these tests. The hang itself was never played, as it needs a state the comparison
 never reached, and it isn't tested either.
 
+## Kept moments
+
+`F5` keeps the moment you're in and `F9` goes back to it: one moment, the next `F5` replaces it,
+and it lives only in the running window. Going back puts the whole game back — picture, sound,
+and where the game stood inside the frame it had reached — which is more than loading a save at
+the title screen can say.
+
+It writes nothing. It is not saving: the save file stays as it was, newer saves included, and
+your own saving goes on writing it as before ([src/save_file.h](../src/save_file.h)'s
+`save_file_adopt` is what keeps a rewind from moving the file).
+
+Why can't it go on the disk, like an emulator's save state? Because of the game's own C. Between
+frames most of the game is standing on its own call stack, waiting for vblank, and that stack is
+full of addresses that exist only in the running program — where the code and the heap landed
+when it started, which is nowhere near the same twice. An emulator's save state works because the
+game it pauses is data an interpreter walks; here the ported C *is* the game, and its stacks
+mean something only where they stand. So the moment is kept whole, in memory, and dies with the
+window.
+
+`tests/test_state.c` keeps a moment at frame 400, plays 600 frames past it, and goes back and
+replays them, three times over: the same pictures, the same memory, the same sound, to the byte.
+The rule about the save file is in `tests/test_save_file.c` with the others.
+
 ## What is verified
 
 `tests/run_save_movies.py` plays the game's saving through. The two TAS movies never save, so before this
