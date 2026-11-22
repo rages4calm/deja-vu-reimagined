@@ -41,6 +41,10 @@ int platform_state_key(void) {
 void platform_drop_audio(void) {
 }
 
+const Menu *platform_menu(void) {
+  return 0;  // no window, no menu
+}
+
 void platform_close(void) {
 }
 

@@ -272,7 +272,7 @@ static void usage(FILE *f) {
              "screen,\n"
              "       P pauses and M mutes, and F12 saves a picture of the window, as a .bmp and a\n"
              "       .png, in the screenshots folder next to the program; F5 keeps the moment and\n"
-             "       F9 goes back to it, in this window only)\n");
+             "       F9 goes back to it, in this window only; F1 opens the settings menu)\n");
 }
 
 int main(int argc, char **argv) {
@@ -441,6 +441,31 @@ int main(int argc, char **argv) {
     }
     if(!window && last && screenshot) {
       write_screenshot(screenshot);
+    }
+    // The settings menu (F1) is the window's, but two of its choices are this file's settings —
+    // SwapAB and MouseAndTouch — which the menu only holds for a walk. Here, between frames, the
+    // answers come home; the window has already carried out its own share of the panel.
+    const Menu *chosen = platform_menu();
+    if(chosen) {
+      settings.volume = chosen->volume;  // the card is hearing it already; keep the copy honest
+      settings.ratio_w = chosen->ratio_w;
+      settings.ratio_h = chosen->ratio_h;
+      settings.integer_scale = chosen->integer_scale;
+      settings.fullscreen = chosen->fullscreen;
+      if(chosen->swap_ab != settings.swap_ab) {
+        settings.swap_ab = chosen->swap_ab;
+        puts(settings.swap_ab ? "dejavu: A and B have changed places"
+                              : "dejavu: A is A again, and B is B");
+      }
+      if(chosen->mouse_and_touch != mouse_and_touch) {
+        mouse_and_touch = chosen->mouse_and_touch;
+        g_pointer_on = mouse_and_touch && !movie;  // a movie plays the same wherever the mouse goes
+        puts(g_pointer_on ? "dejavu: the mouse and the screen answer now"
+                          : "dejavu: buttons only again");
+        if(g_pointer_on) {
+          platform_capture_mouse();
+        }
+      }
     }
     // Between frames is where all of the game stands still, so it's where F5 can keep the moment
     // whole and F9 put it back whole — the game's own stack included, which is why the kept moment

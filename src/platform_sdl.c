@@ -53,11 +53,20 @@ static int volume_percent = 100;  // the settings' Volume: how loud the card get
 static int muted;                 // M, again M: silence in between
 // P pauses and F12 takes a picture, which is where these live.
 static int paused;
+// F1 opens the settings menu (src/menu.h) beside the picture.
+static Menu menu;        // the menu as it last stood on screen
+static int menu_asked;   // F1 said open, or said close
+static uint8_t menu_press;  // a menu button asked by an event, waiting for the menu to take it
+static int menu_shown;   // there's something for main.c to look at now
+static int integer_scale = 1;  // the settings' IntegerScale, which the menu can change live
+static int menu_swap_ab;       // main.c owns SwapAB; the menu just holds it for the walk
+static int menu_mouse;         // the same for MouseAndTouch — as the setting means it, movie or no
 static int kept_key;  // 1 if F5 asked to keep this moment, 2 if F9 asked to go back to it
 static char shot_dir[1100];    // the screenshots folder, next to the program (platform_shot_folder)
 static int shot_dir_tried;
 static unsigned shot_count;    // so two pictures in one second still get two files
 static char pending_shot[1200];  // a picture asked for, to write at the next draw
+static SDL_Texture *menu_panel;  // the settings panel, repainted while the menu stands open
 
 // Where F12's pictures go: a screenshots folder next to the program, like the saves folder.
 int platform_state_key(void) {
@@ -123,6 +132,36 @@ static void read_key_names(const DvConfig *settings) {
         break;
       }
     }
+  }
+}
+
+// Which menu button a key press means: the game's own buttons walk the menu, so the keys the
+// player named for them — and their controller's buttons — answer here too. 0 means neither.
+static uint8_t menu_bit_for_key(SDL_Scancode code) {
+  static const uint8_t kBit[kDvKeyCount] = {
+      kPadUp, kPadDown, kPadLeft, kPadRight, kPadA, kPadB, kPadStart, kPadSelect,
+  };
+  for(int button = 0; button < kDvKeyCount; button++) {
+    for(int i = 0; i < key_count[button]; i++) {
+      if(key_codes[button][i] == code) {
+        return kBit[button];
+      }
+    }
+  }
+  return 0;
+}
+
+static uint8_t menu_bit_for_controller_button(int button) {
+  switch(button) {
+    case SDL_CONTROLLER_BUTTON_DPAD_UP: return kPadUp;
+    case SDL_CONTROLLER_BUTTON_DPAD_DOWN: return kPadDown;
+    case SDL_CONTROLLER_BUTTON_DPAD_LEFT: return kPadLeft;
+    case SDL_CONTROLLER_BUTTON_DPAD_RIGHT: return kPadRight;
+    case SDL_CONTROLLER_BUTTON_A: return kPadA;
+    case SDL_CONTROLLER_BUTTON_B: return kPadB;
+    case SDL_CONTROLLER_BUTTON_START: return kPadStart;
+    case SDL_CONTROLLER_BUTTON_BACK: return kPadSelect;
+    default: return 0;
   }
 }
 
@@ -200,6 +239,9 @@ int platform_open(int scale, const DvConfig *settings) {
   volume_percent = settings->volume;
   ratio_w = settings->ratio_w;
   ratio_h = settings->ratio_h;
+  integer_scale = settings->integer_scale;
+  menu_swap_ab = settings->swap_ab;
+  menu_mouse = settings->mouse_and_touch;
   fullscreen_wanted = settings->fullscreen;
   SDL_SetMainReady();
   if(SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER)) {
@@ -456,6 +498,9 @@ static void pointer_event(const SDL_Event *event) {
       break;
     }
     case SDL_KEYDOWN:
+      if(menu_asked) {
+        menu_press |= menu_bit_for_key(event->key.keysym.scancode);
+      }
       if(mouse_captured && event->key.keysym.scancode == SDL_SCANCODE_ESCAPE) {
         set_mouse_captured(0);
       }
@@ -477,6 +522,9 @@ static void pointer_event(const SDL_Event *event) {
           SDL_ClearQueuedAudio(audio);  // even the half-second already past shouldn't sound
         }
         puts(muted ? "dejavu: sound off" : "dejavu: sound on");
+      }
+      if(event->key.keysym.scancode == SDL_SCANCODE_F1) {
+        menu_asked = !menu_asked;  // F1 opens the menu and F1 closes it again
       }
       if(event->key.keysym.scancode == SDL_SCANCODE_P) {
         paused = !paused;  // P is none of the game's keys, so this is purely the window's
@@ -506,15 +554,17 @@ static void pump_events(void) {
               event.cdevice.which == SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(controller))) {
       SDL_GameControllerClose(controller);
       controller = NULL;
+    } else if(event.type == SDL_CONTROLLERBUTTONDOWN && menu_asked) {
+      menu_press |= menu_bit_for_controller_button(event.cbutton.button);
     } else {
       pointer_event(&event);
     }
   }
 }
 
-// The picture in the window, its parts where video_pieces says they go. Screenshots are written here
-// because at this moment the renderer's buffer holds one whole frame: the one about to be shown.
-static void draw_frame(const uint32_t *rgb, const char *screenshot) {
+// The picture in the window, its parts where video_pieces says they go — without presenting, so
+// the menu can stand between the parts and the showing.
+static void paint_frame(const uint32_t *rgb) {
   SDL_UpdateTexture(texture, NULL, rgb, kPictureWidth * (int)sizeof(rgb[0]));
   SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
   SDL_RenderClear(renderer);
@@ -529,6 +579,12 @@ static void draw_frame(const uint32_t *rgb, const char *screenshot) {
     SDL_RenderCopy(renderer, texture, &from, &to);
   }
   keep_mouse_over_the_game(pieces, count);
+}
+
+// Screenshots are written here because at this moment the renderer's buffer holds one whole frame:
+// the one about to be shown.
+static void draw_frame(const uint32_t *rgb, const char *screenshot) {
+  paint_frame(rgb);
   if(screenshot) {
     write_screenshot(screenshot);
   }
@@ -557,6 +613,159 @@ static void hold_paused(const uint32_t *rgb) {
   }
 }
 
+// Paint a word in the menu's own 5×7 capitals (src/menu.c cut the font): one logical pixel per
+// font pixel, so the panel scales with the picture and stays square with it. Lower case, if a
+// future word brings any, becomes upper.
+static void paint_text(uint32_t *px, int pitch_px, int x, int y, const char *text, uint32_t color) {
+  enum { kGlyphW = 5, kGlyphH = 7, kStep = 6 };
+  for(const char *c = text; *c; c++) {
+    char letter = *c >= 'a' && *c <= 'z' ? (char)(*c - 'a' + 'A') : *c;
+    for(int row = 0; row < kGlyphH; row++) {
+      for(int col = 0; col < kGlyphW; col++) {
+        if(menu_glyph_bit(letter, col, row)) {
+          px[(y + row) * pitch_px + x + col] = color;
+        }
+      }
+    }
+    x += kStep;
+  }
+}
+
+enum {
+  kMenuCols = 20,  // characters across the panel: the longest hint fills it exactly
+  kMenuStep = 6,   // a glyph plus the gap after it
+  kMenuLineH = 8,  // a glyph plus the gap below it
+  kMenuMargin = 6,
+  kMenuLines = 1 + 1 + kMenuRows + 1 + 2,  // title, gap, the rows, gap, two hints
+};
+
+// The panel of choices, painted fresh into a texture on every frame of a frozen game: it is small,
+// and it sits at the frame's right edge, where a wide frame already has black to sit in.
+static void paint_panel(void) {
+  int w = kMenuMargin * 2 + kMenuCols * kMenuStep, h = kMenuMargin * 2 + kMenuLines * kMenuLineH;
+  if(!menu_panel) {
+    menu_panel = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, w,
+                                   h);
+  }
+  uint32_t *px;
+  int pitch;
+  if(!menu_panel || SDL_LockTexture(menu_panel, NULL, (void **)&px, &pitch)) {
+    return;
+  }
+  int pitch_px = pitch / (int)sizeof(px[0]);
+  uint32_t bg = 0xFF101418u, edge = 0xFF90A0B0u, ink = 0xFFE8E8E8u, title = 0xFFE8D858u;
+  uint32_t pick = 0xFF2850A0u, picked = 0xFFFFFFFFu, note = 0xFFA8A8A8u;
+  for(int y = 0; y < h; y++) {
+    for(int x = 0; x < w; x++) {
+      px[y * pitch_px + x] = (x == 0 || y == 0 || x == w - 1 || y == h - 1) ? edge : bg;
+    }
+  }
+  for(int y = kMenuMargin + (2 + menu.row) * kMenuLineH - 1;
+      y < kMenuMargin + (2 + menu.row) * kMenuLineH + kMenuLineH - 1 && y < h - 1; y++) {
+    for(int x = 2; x < w - 2; x++) {
+      px[y * pitch_px + x] = pick;
+    }
+  }
+  paint_text(px, pitch_px, kMenuMargin, kMenuMargin, "SETTINGS MENU", title);
+  char text[kMenuRowText];
+  for(int row = 0; row < kMenuRows; row++) {
+    int y = kMenuMargin + (2 + row) * kMenuLineH;
+    uint32_t ink_row = row == menu.row ? picked : ink;
+    paint_text(px, pitch_px, kMenuMargin, y, menu_row_name(&menu, row), ink_row);
+    menu_row_value(&menu, row, text, sizeof(text));
+    paint_text(px, pitch_px, w - kMenuMargin - (int)strlen(text) * kMenuStep, y, text, ink_row);
+  }
+  for(int line = 0; line < 2; line++) {
+    menu_hint(&menu, line, text, sizeof(text));
+    paint_text(px, pitch_px, kMenuMargin, kMenuMargin + (2 + kMenuRows + 1 + line) * kMenuLineH, text,
+               note);
+  }
+  SDL_UnlockTexture(menu_panel);
+  SDL_Rect to = {frame_width - w - 4, (kPictureHeight - h) / 2, w, h};
+  SDL_RenderCopy(renderer, menu_panel, NULL, &to);
+}
+
+// While the menu is open: the game stands still as it does paused, but the sound goes on playing —
+// a setting you can hear while you change it is worth the extra few lines. The buttons that move
+// the menu are the game's own — the keys the player named and the controller's buttons — and they
+// arrive as events, so no press is too quick and a held one repeats at the system's own pace. The
+// window's settings take effect as they're chosen; what main.c owns waits for the close, which is
+// what platform_menu is for.
+static void hold_menu(const uint32_t *rgb) {
+  DvConfig now;
+  config_defaults(&now);
+  now.volume = volume_percent;
+  now.ratio_w = ratio_w;
+  now.ratio_h = ratio_h;
+  now.integer_scale = integer_scale;
+  now.fullscreen = fullscreen_shown;
+  now.swap_ab = menu_swap_ab;
+  now.mouse_and_touch = menu_mouse;  // the setting's answer, not the pointer's: a movie holds the
+  menu_open(&menu, &now);            // mouse off without changing what the setting said
+  menu_press = 0;                    // whatever was held on the way in isn't the menu's to take
+  while(menu_asked && running && !menu.closed) {
+    SDL_Delay(16);  // one frame at a time, as gentle as the pause hold
+    pump_events();
+    uint8_t fresh = menu_press;
+    menu_press = 0;
+    if(fresh & kPadUp) {
+      menu_move(&menu, 1);
+    }
+    if(fresh & kPadDown) {
+      menu_move(&menu, 0);
+    }
+    if(fresh & kPadLeft) {
+      menu_turn(&menu, 1);
+    }
+    if(fresh & kPadRight) {
+      menu_turn(&menu, 0);
+    }
+    if(fresh & (kPadA | kPadStart)) {
+      menu_pick(&menu);
+    }
+    if(fresh & (kPadB | kPadSelect)) {
+      menu.closed = 1;  // B is the game's own way out of everything
+    }
+    if(menu.volume != volume_percent) {
+      volume_percent = menu.volume;
+    }
+    if(menu.ratio_w != ratio_w || menu.ratio_h != ratio_h) {
+      ratio_w = menu.ratio_w;
+      ratio_h = menu.ratio_h;
+      set_frame();
+    }
+    if(menu.integer_scale != integer_scale) {
+      integer_scale = menu.integer_scale;
+      SDL_RenderSetIntegerScale(renderer, integer_scale ? SDL_TRUE : SDL_FALSE);
+      set_frame();
+    }
+    if((menu.fullscreen != 0) != (fullscreen_shown != 0)) {
+      set_fullscreen(menu.fullscreen ? 1 : 0);
+    }
+    paint_frame(rgb);
+    paint_panel();
+    SDL_RenderPresent(renderer);
+    if(pending_shot[0]) {  // F12 catches the menu as it stands, panel and all
+      write_screenshot(pending_shot);
+      pending_shot[0] = 0;
+    }
+  }
+  menu_asked = 0;
+  menu_shown = 1;
+  menu_swap_ab = menu.swap_ab;  // the next walk starts where this one left off
+  menu_mouse = menu.mouse_and_touch;
+  if(!menu.mouse_and_touch && mouse_captured) {
+    set_mouse_captured(0);  // the pointer isn't kept for a game that doesn't want it now
+  }
+}
+
+// What the last menu left: volume and the frame the window has already carried out, and the two
+// settings main.c owns — SwapAB and MouseAndTouch — for it to take when it's ready. NULL until a
+// menu has stood on screen at all.
+const Menu *platform_menu(void) {
+  return menu_shown ? &menu : NULL;
+}
+
 int platform_frame(const uint32_t *rgb, uint8_t *pad, const char *screenshot) {
   pump_events();
   *pad = read_buttons();
@@ -564,6 +773,9 @@ int platform_frame(const uint32_t *rgb, uint8_t *pad, const char *screenshot) {
   draw_frame(rgb, screenshot);
   if(paused) {
     hold_paused(rgb);
+  }
+  if(menu_asked) {
+    hold_menu(rgb);
   }
 
   // To the frame's time: most of the way asleep, the rest watching the clock.
@@ -598,6 +810,7 @@ void platform_close(void) {
   if(controller) {
     SDL_GameControllerClose(controller);
   }
+  SDL_DestroyTexture(menu_panel);  // NULL until a menu has been painted, which is fine here
   SDL_DestroyTexture(texture);
   SDL_DestroyRenderer(renderer);
   SDL_DestroyWindow(window);

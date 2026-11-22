@@ -6,6 +6,7 @@
 #include <stdint.h>
 
 #include "config.h"
+#include "menu.h"
 
 // Opens the window: `scale` times the game's picture, or of the frame the settings ask for when they
 // ask for a wide one (src/video_geometry.h). What the settings say about the screen and the keys is
@@ -40,6 +41,15 @@ int platform_state_key(void);
 // Forgets the sound the card has been given but hasn't played: after going back to a kept
 // moment, that sound is from a future that isn't coming.
 void platform_drop_audio(void);
+
+// F1 opens the settings menu (src/menu.h) inside the window: the game stands still the way it
+// does paused, the frame carries a panel of choices at its right edge, and the game's own buttons
+// walk it. Once a menu has stood on screen, this points at what the player left there — the
+// window has already carried out its own share (sound and frame); the SwapAB and MouseAndTouch
+// answers are for whoever owns them, as often as asked, until a new menu replaces them. NULL in
+// a run without a window, and before any menu. Nothing here writes a settings file: keeping a
+// choice for the next run is dejavu.ini's job.
+const Menu *platform_menu(void);
 
 void platform_close(void);
 
