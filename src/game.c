@@ -2,6 +2,7 @@
 // the game screen.
 #include "funcs.h"
 #include "variables.h"
+#include "video_geometry.h"
 
 // reset (7:E800), at power-on and when main ends: the PPU, the sound and all of RAM from the start.
 // Returns where it carries on, main. Only the 6502 jumps here, so there is no guard: the bridge
@@ -9,6 +10,7 @@
 // doesn't take long enough for one to land in it, and if one did it would go late.
 uint16_t game_reset(void) {
   Cpu6502 *c = &g_nes.cpu;
+  g_room_on_screen = 0;  // whatever the title and the menus draw is one piece (src/video_geometry.h)
   emu_set_flag(kFlagI, 1);
   emu_set_flag(kFlagD, 0);
   c->x = 0x00;
@@ -74,6 +76,7 @@ uint16_t game_main(void) {
   for(;;) {
     // game_screen_loop
     draw_game_screen();
+    g_room_on_screen = 1;  // what is on the PPU now can be spread across a wide frame (src/video_geometry.h)
     script_table = object_id = command = 0xFF;
     emu_set_a(0xFF);
     show_intro_once();
@@ -93,6 +96,7 @@ uint16_t game_main(void) {
         check_all_save_files();
         request_black_palette();
         wait_nmi_work_done();
+        g_room_on_screen = 0;
         return kReset;
       }
     } else {
@@ -104,6 +108,7 @@ uint16_t game_main(void) {
     emu_set_a(scene_index);
     uint16_t next = jump_table(kMainJumpTable - 1, scene_index);
     if(next != kGameScreenLoop) {
+      g_room_on_screen = 0;  // whatever comes next is drawn across all 256 columns
       return next;
     }
   }

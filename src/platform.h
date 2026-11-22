@@ -7,8 +7,9 @@
 
 #include "config.h"
 
-// Opens the window, `scale` times the game's picture. What the settings say about the keys is read
-// here and then never needed again. Returns 0, or -1 after saying why on stderr.
+// Opens the window: `scale` times the game's picture, or of the frame the settings ask for when they
+// ask for a wide one (src/video_geometry.h). What the settings say about the screen and the keys is
+// read here and then never needed again. Returns 0, or -1 after saying why on stderr.
 int platform_open(int scale, const DvConfig *settings);
 
 // Starts the sound, mono, 16-bit samples at `sample_rate`. No sound card isn't an error: it says so on

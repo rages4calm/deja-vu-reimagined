@@ -6,6 +6,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "video_geometry.h"
+
 static int same_text(const char *a, const char *b) {
   for(; *a && *b; a++, b++) {
     if(tolower((unsigned char)*a) != tolower((unsigned char)*b)) {
@@ -39,6 +41,25 @@ static int parse_bool(const char *text, int *v) {
   return 0;
 }
 
+// A number between `low` and `high`, or the words a yes and a no stand for where they mean 1 and 0.
+static int parse_number(const char *text, int low, int high, int *v) {
+  int yes_or_no;
+  if(parse_bool(text, &yes_or_no)) {
+    if(yes_or_no < low || yes_or_no > high) {
+      return 0;
+    }
+    *v = yes_or_no;
+    return 1;
+  }
+  char *end;
+  long value = strtol(text, &end, 10);
+  if(*end || end == text || value < low || value > high) {
+    return 0;
+  }
+  *v = (int)value;
+  return 1;
+}
+
 // The keys the game answers to unless the file says otherwise. The first of each is what the README's
 // Controls table promises; the rest are for hands that rest somewhere else. Escape is not one of them:
 // with the mouse on it lets the mouse go (src/platform_sdl.c).
@@ -49,6 +70,10 @@ void config_defaults(DvConfig *config) {
   config->fix_bugs = 0;
   config->fix_text = 0;
   config->mouse_and_touch = 0;
+  config->ratio_w = kRatioStock;
+  config->ratio_h = kRatioStock;
+  config->fullscreen = 0;
+  config->integer_scale = 1;  // every pixel of the game the same size on the screen
   for(int i = 0; i < kDvKeyCount; i++) {
     snprintf(config->keys[i], kDvKeyNamesSize, "%s", kKeys[i]);
   }
@@ -78,6 +103,15 @@ static int apply(DvConfig *config, const char *section, const char *key, const c
   }
   if(same_text(section, "Features") && same_text(key, "MouseAndTouch")) {
     return parse_bool(value, &config->mouse_and_touch);
+  }
+  if(same_text(section, "Display") && same_text(key, "Widescreen")) {
+    return video_parse_ratio(value, &config->ratio_w, &config->ratio_h) == 0;
+  }
+  if(same_text(section, "Display") && same_text(key, "Fullscreen")) {
+    return parse_number(value, 0, 2, &config->fullscreen);
+  }
+  if(same_text(section, "Display") && same_text(key, "IntegerScale")) {
+    return parse_bool(value, &config->integer_scale);
   }
   if(same_text(section, "Controls")) {
     int which = key_setting(key);

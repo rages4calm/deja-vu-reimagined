@@ -21,7 +21,7 @@ add_library(dv_core STATIC src/cpu6502.c src/nes_hw.c src/coro.c src/dv_cpu_infr
             src/scripts.c src/flags.c src/opcodes.c src/rooms.c src/special_scenes.c
             src/saves.c src/layouts.c src/room_view.c src/room_commands.c src/inventory.c
             src/slot_machine.c src/menus.c src/sound.c src/game.c src/ppu_render.c src/apu.c
-            src/assets.c src/save_file.c src/config.c src/text_fixes.c src/pointer.c)
+            src/assets.c src/save_file.c src/config.c src/text_fixes.c src/pointer.c src/video_geometry.c)
 target_include_directories(dv_core PUBLIC src)
 if(NOT WIN32)
   target_link_libraries(dv_core PUBLIC m)
@@ -66,10 +66,12 @@ add_executable(test_text_fixes tests/test_text_fixes.c)
 target_link_libraries(test_text_fixes PRIVATE dv_core)
 add_executable(test_config tests/test_config.c)
 target_link_libraries(test_config PRIVATE dv_core)
+add_executable(test_video_geometry tests/test_video_geometry.c)
+target_link_libraries(test_video_geometry PRIVATE dv_core)
 add_executable(test_assets tests/test_assets.c)
 target_link_libraries(test_assets PRIVATE dv_core)
 foreach(target dv_core dejavu test_cpu6502 test_bridge test_sound test_game test_pointer test_apu test_palette
-        test_save_file test_config test_text_fixes test_assets)
+        test_save_file test_config test_video_geometry test_text_fixes test_assets)
   if(MSVC)
     target_compile_options(${target} PRIVATE /W4)
   else()
@@ -85,6 +87,7 @@ add_test(NAME apu COMMAND test_apu)
 add_test(NAME palette COMMAND test_palette)
 add_test(NAME save_file COMMAND test_save_file ${CMAKE_BINARY_DIR})
 add_test(NAME config COMMAND test_config ${CMAKE_BINARY_DIR})
+add_test(NAME video_geometry COMMAND test_video_geometry)
 add_test(NAME variables_current
          COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/make_variables.py --check)
 add_test(NAME tools_unit

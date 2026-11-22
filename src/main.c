@@ -3,7 +3,7 @@
 //
 // usage: dejavu [ROM] [--scale N] [--save FILE] [--frames N] [--screenshot FILE.bmp] [--audio-wav FILE]
 //               [--no-window] [--movie FILE.inp] [--extract-assets]
-//               [--config FILE] [--state-out FILE]
+//               [--config FILE] [--state-out FILE] [--widescreen RATIO] [--fullscreen]
 //
 // ROM        your Deja Vu (USA) dump. You only need it once: the game keeps what it needs from it in
 //            dejavu_assets.dat next to the program. Without one the game looks for that file there and
@@ -22,8 +22,12 @@
 //            palette and OAM, as dv_harness --state-out does for the reference
 // --extract-assets  make dejavu_assets.dat from the dump, and stop
 // --config   the settings file (default: dejavu.user.ini next to the program, or else dejavu.ini there;
-//            with neither, the defaults). It says which of the original's bugs to fix and what keys the
-//            game answers to (src/config.h)
+//            with neither, the defaults). It says which of the original's bugs to fix and how the game
+//            looks and answers to your keys (src/config.h, docs/display.md)
+// --widescreen  draw the picture in a wider frame, with the game's own black at the sides: off, fit,
+//            or a ratio like 16:9. The pixels stay square either way. Same as the settings' Widescreen
+// --fullscreen  show the game on the whole desktop, as the settings' Fullscreen = 1 does. Alt+Enter and
+//            F11 do it too while the game is running
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -38,6 +42,7 @@
 #include "ppu_render.h"
 #include "save_file.h"
 #include "text_fixes.h"
+#include "video_geometry.h"
 
 enum {
   kSaveCheckFrames = 60,  // how often to see if the save RAM has changed
@@ -55,7 +60,7 @@ static uint32_t palette_rgb[kPpuColors];
 static uint32_t picture_rgb[kScreenWidth * kScreenHeight];
 static int16_t audio[4096];
 static GameData game_data;
-static DvConfig settings;  // what dejavu.ini said, keys and all
+static DvConfig settings;  // what dejavu.ini said, and what --widescreen and --fullscreen change
 static int fix_text;     // the settings' FixText
 static int mouse_and_touch;  // the settings' MouseAndTouch
 static int show_errors;  // playing in a window: an error that stops the game has to be seen
@@ -253,16 +258,18 @@ static void write_screenshot(const char *path) {
 static void usage(FILE *f) {
   fprintf(f, "usage: dejavu [ROM] [--scale N] [--save FILE] [--frames N] [--screenshot FILE.bmp] "
              "[--audio-wav FILE] [--no-window] [--movie FILE.inp] [--extract-assets] [--config FILE]\n"
+             "             [--widescreen off|fit|16:9|21:9|32:9] [--fullscreen]\n"
              "keys: arrows or WASD, X = A, Z = B, Enter = Start, right Shift = Select; or a game "
              "controller\n"
-             "      (dejavu.ini's [Controls] section names other keys)\n");
+             "      (dejavu.ini's [Controls] section names other keys; F11 or Alt+Enter is full screen)\n");
 }
 
 int main(int argc, char **argv) {
   const char *rom_path = NULL, *save_path = NULL, *screenshot = NULL;
   const char *wav_path = NULL, *movie_path = NULL, *config_path = NULL, *state_path = NULL;
+  const char *wide = NULL;  // --widescreen, which is the settings' Widescreen with the last word
   long frames = -1;
-  int scale = kDefaultScale, window = 1, extract_only = 0;
+  int scale = kDefaultScale, window = 1, extract_only = 0, fullscreen = 0;
   for(int i = 1; i < argc; i++) {
     const char *arg = argv[i];
     if(!strcmp(arg, "--help")) {
@@ -273,6 +280,8 @@ int main(int argc, char **argv) {
       window = 0;
     } else if(!strcmp(arg, "--extract-assets")) {
       extract_only = 1;
+    } else if(!strcmp(arg, "--fullscreen")) {
+      fullscreen = 1;
     } else if(arg[0] != '-') {
       rom_path = arg;
     } else if(i + 1 >= argc) {
@@ -280,6 +289,8 @@ int main(int argc, char **argv) {
       return 2;
     } else if(!strcmp(arg, "--scale")) {
       scale = atoi(argv[++i]);
+    } else if(!strcmp(arg, "--widescreen")) {
+      wide = argv[++i];
     } else if(!strcmp(arg, "--save")) {
       save_path = argv[++i];
     } else if(!strcmp(arg, "--config")) {
@@ -310,6 +321,16 @@ int main(int argc, char **argv) {
   program_dir(argv[0], dir, sizeof(dir));
   if(load_settings(config_path, dir)) {
     return 1;
+  }
+  // What you said this time wins over what the file says.
+  if(fullscreen) {
+    settings.fullscreen = 1;
+  }
+  if(wide && video_parse_ratio(wide, &settings.ratio_w, &settings.ratio_h)) {
+    fprintf(stderr, "dejavu: --widescreen: \"%s\" isn't a frame I know: say off, fit, or a ratio like "
+                    "16:9\n",
+            wide);
+    return 2;
   }
   if(load_game_data(rom_path, dir)) {
     return 1;

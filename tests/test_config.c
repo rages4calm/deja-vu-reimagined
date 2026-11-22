@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "config.h"
+#include "video_geometry.h"
 
 static int failures;
 
@@ -57,6 +58,8 @@ int main(int argc, char **argv) {
     DvConfig d;
     config_defaults(&d);
     CHECK(d.fix_bugs == 0 && d.fix_text == 0 && d.mouse_and_touch == 0);
+    CHECK(d.ratio_w == kRatioStock && d.ratio_h == kRatioStock);  // the NES's own frame
+    CHECK(d.fullscreen == 0 && d.integer_scale == 1);
     CHECK(!strcmp(d.keys[kDvKeyUp], "up, w") && !strcmp(d.keys[kDvKeyDown], "down, s"));
     CHECK(!strcmp(d.keys[kDvKeyA], "x") && !strcmp(d.keys[kDvKeySelect], "right shift"));
   }
@@ -84,6 +87,25 @@ int main(int argc, char **argv) {
     CHECK(mouse.mouse_and_touch == 1 && mouse.fix_text == 0 && mouse.fix_bugs == 0);
   }
 
+  // The screen: the frame the picture is drawn in, how the window is shown, and the size of a pixel.
+  {
+    DvConfig wide = read_settings("[Display]\nWidescreen = 16:9\n");
+    CHECK(wide.ratio_w == 16 && wide.ratio_h == 9);
+    CHECK(read_settings("[Display]\nWidescreen = off\n").ratio_w == kRatioStock);
+    CHECK(read_settings("[Display]\nWidescreen = fit\n").ratio_w == kRatioFit);
+    // A frame it can't read keeps what it had, and the rest of the file still counts.
+    DvConfig bad = read_settings("[Display]\nWidescreen = wider\nFullscreen = 1\n");
+    CHECK(bad.ratio_w == kRatioStock && bad.fullscreen == 1);
+    CHECK(read_settings("[Display]\nFullscreen = 2\n").fullscreen == 2);
+    CHECK(read_settings("[Display]\nFullscreen = on\n").fullscreen == 1);  // a yes means yes
+    CHECK(read_settings("[Display]\nFullscreen = 3\n").fullscreen == 0);   // no third way it can't do
+    CHECK(read_settings("[Display]\nFullscreen = -1\n").fullscreen == 0);
+    CHECK(read_settings("[Display]\nIntegerScale = off\n").integer_scale == 0);
+    // Nothing about the screen in a file changes anything else about it.
+    DvConfig none = read_settings("");
+    CHECK(none.ratio_w == kRatioStock && none.fullscreen == 0 && none.integer_scale == 1);
+  }
+
   // The keys. The names are SDL's; which ones are real is the window's business, not this file's.
   {
     DvConfig keys = read_settings("[Controls]\nKeyA = c\nKeyUp = keypad 8\n");
@@ -93,7 +115,7 @@ int main(int argc, char **argv) {
     CHECK(read_settings("[controls]\nkeyb = v\n").keys[kDvKeyB][0] == 'v');
     // Lines it can't use: no keys at all, a name too long to hold, and one that isn't a Key setting.
     DvConfig bad = read_settings("[Controls]\nKeyA =\nKeyB = zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
-                                "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+                                "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
                                 "zzzzzzzzzzzzzzzzzzzzzzz\nKeyHome = q\nKeyA = j\n");
     CHECK(bad.keys[kDvKeyA][0] == 'j');   // the good line after the bad ones still counts
     CHECK(bad.keys[kDvKeyB][0] == 'z');   // the too-long list was skipped

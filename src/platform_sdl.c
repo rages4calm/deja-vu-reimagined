@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "pointer.h"
+#include "video_geometry.h"
 
 #define SDL_MAIN_HANDLED
 #include <SDL.h>
@@ -19,6 +20,7 @@ enum {
   kAudioTargetFrames = 3, // how much to keep waiting: enough not to run dry, little enough to feel prompt
   kAudioMaxFrames = 10,   // more than this and it has fallen behind (a stall): start over
   kKeysPerButton = 4,     // names the [Controls] section may give one button
+  kNameWords = 8,         // and the commas between them
 };
 
 // The NES's NTSC frame rate: 1,789,772.7 CPU cycles a second, 29,780.5 cycles a frame.
@@ -33,6 +35,12 @@ static SDL_AudioDeviceID audio;
 static unsigned audio_rate;
 static int audio_started;
 static int mouse_captured;
+// The frame the picture is drawn in, and how the window is shown (src/video_geometry.h). Both are
+// settings, and a window being dragged changes the frame when the setting says "fit".
+static int frame_width = kPictureWidth;
+static int ratio_w = kRatioStock, ratio_h = kRatioStock;
+static int fullscreen_wanted;  // what the settings ask for, so Alt+Enter goes back to that
+static int fullscreen_shown;   // what the window is doing now
 // The keys for each NES button, by the names the settings gave (src/config.h).
 static SDL_Scancode key_codes[kDvKeyCount][kKeysPerButton];
 static int key_count[kDvKeyCount];
@@ -80,15 +88,97 @@ static void read_key_names(const DvConfig *settings) {
   }
 }
 
+// How far across the frame the game draws, which is what the mouse is kept inside of. A room's
+// screen reaches the frame's right edge; any other screen stops where the picture does.
+static void pieces_bounds(const VideoPiece *pieces, int count, int *left, int *right) {
+  *left = frame_width;
+  *right = 0;
+  for(int i = 0; i < count; i++) {
+    if(pieces[i].x < *left) {
+      *left = pieces[i].x;
+    }
+    if(pieces[i].x + pieces[i].width > *right) {
+      *right = pieces[i].x + pieces[i].width;
+    }
+  }
+}
+
+static int confined_left = -1, confined_right = -1;  // what the window was last told
+
+// Keeps the mouse over what the game draws, in the window's own units: the black outside it has no
+// pointer to see, and neither has any letterboxing the window's shape asks for.
+static void confine_mouse(void) {
+  VideoPiece pieces[kMaxLayoutPieces];
+  int count = video_pieces(frame_width, pieces, kMaxLayoutPieces);
+  int left, right;
+  pieces_bounds(pieces, count, &left, &right);
+  confined_left = left;
+  confined_right = right;
+  int x1, y1, x2, y2;
+  SDL_RenderLogicalToWindow(renderer, left, 0, &x1, &y1);
+  SDL_RenderLogicalToWindow(renderer, right, kPictureHeight, &x2, &y2);
+  SDL_Rect rect = {x1, y1, x2 - x1, y2 - y1};
+  SDL_SetWindowMouseRect(window, &rect);
+}
+
+// The game's screen changes shape between a room and everything else, so this is looked at again every
+// frame; the window is only told when it actually moves.
+static void keep_mouse_over_the_game(const VideoPiece *pieces, int count) {
+  if(!mouse_captured) {
+    return;
+  }
+  int left, right;
+  pieces_bounds(pieces, count, &left, &right);
+  if(left != confined_left || right != confined_right) {
+    confine_mouse();
+  }
+}
+
+// The frame to draw in, and the window's own shape if that's what was asked for. Then the picture's
+// place in it: centred, with the game's own black at either side.
+static void set_frame(void) {
+  int width, height;
+  SDL_GetRendererOutputSize(renderer, &width, &height);
+  frame_width = video_frame_width(ratio_w, ratio_h, width, height);
+  SDL_RenderSetLogicalSize(renderer, frame_width, kPictureHeight);
+  if(mouse_captured) {
+    confine_mouse();
+  }
+}
+
+// 0 a window, 1 the whole desktop, 2 the monitor's own mode. The window keeps its shape to come back to.
+static void set_fullscreen(int mode) {
+  Uint32 flags = mode == 1 ? SDL_WINDOW_FULLSCREEN_DESKTOP : mode == 2 ? SDL_WINDOW_FULLSCREEN : 0;
+  if(SDL_SetWindowFullscreen(window, flags)) {
+    fprintf(stderr, "dejavu: can't change how the window is shown: %s\n", SDL_GetError());
+    return;
+  }
+  fullscreen_shown = mode;
+  set_frame();
+}
+
 int platform_open(int scale, const DvConfig *settings) {
   read_key_names(settings);
+  ratio_w = settings->ratio_w;
+  ratio_h = settings->ratio_h;
+  fullscreen_wanted = settings->fullscreen;
   SDL_SetMainReady();
   if(SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER)) {
     fprintf(stderr, "dejavu: can't start SDL: %s\n", SDL_GetError());
     return -1;
   }
+  // A fixed ratio opens at that ratio, so the first thing you see is what you asked for. "Fit" opens
+  // at the picture's own size and follows the window from then on.
+  int width = video_frame_width(ratio_w, ratio_h, kPictureWidth * scale, kPictureHeight * scale);
+  int flags = SDL_WINDOW_RESIZABLE;
+  if(fullscreen_wanted == 1) {
+    flags |= SDL_WINDOW_FULLSCREEN_DESKTOP;
+  } else if(fullscreen_wanted == 2) {
+    flags |= SDL_WINDOW_FULLSCREEN;
+  }
+  fullscreen_shown = fullscreen_wanted;
   window = SDL_CreateWindow("Deja Vu", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
-                            kPictureWidth * scale, kPictureHeight * scale, SDL_WINDOW_RESIZABLE);
+                            width * scale, kPictureHeight * scale, flags);
   if(!window) {
     fprintf(stderr, "dejavu: can't open a window: %s\n", SDL_GetError());
     return -1;
@@ -99,14 +189,16 @@ int platform_open(int scale, const DvConfig *settings) {
     return -1;
   }
   SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "0");  // sharp pixels
-  SDL_RenderSetLogicalSize(renderer, kPictureWidth, kPictureHeight);
-  SDL_RenderSetIntegerScale(renderer, SDL_TRUE);
+  // The frame's own size in NES pixels, so the scaling keeps every one of them square whatever the
+  // window is: a wide frame is black at the sides, never a stretched picture.
+  SDL_RenderSetIntegerScale(renderer, settings->integer_scale ? SDL_TRUE : SDL_FALSE);
   texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING,
                               kPictureWidth, kPictureHeight);
   if(!texture) {
     fprintf(stderr, "dejavu: can't make the picture's texture: %s\n", SDL_GetError());
     return -1;
   }
+  set_frame();
   next_frame = SDL_GetPerformanceCounter();
   return 0;
 }
@@ -210,17 +302,9 @@ static void write_screenshot(const char *path) {
   SDL_FreeSurface(surface);
 }
 
-// Keeps the mouse over the picture, in the window's own units: the black bars have no pointer to see.
-static void confine_mouse(void) {
-  int x1, y1, x2, y2;
-  SDL_RenderLogicalToWindow(renderer, 0, 0, &x1, &y1);
-  SDL_RenderLogicalToWindow(renderer, kPictureWidth, kPictureHeight, &x2, &y2);
-  SDL_Rect rect = {x1, y1, x2 - x1, y2 - y1};
-  SDL_SetWindowMouseRect(window, &rect);
-}
-
 static void set_mouse_captured(int captured) {
   mouse_captured = captured;
+  confined_left = confined_right = -1;  // asked again from the top when it is taken back
   SDL_ShowCursor(captured ? SDL_DISABLE : SDL_ENABLE);
   if(captured) {
     confine_mouse();
@@ -236,14 +320,15 @@ void platform_capture_mouse(void) {
   set_mouse_captured(1);
 }
 
-// SDL has already put a mouse's place in the picture's pixels, and a finger's in fractions of the picture,
-// as the renderer's logical size asks. It also makes a mouse of each finger, which is left out here. A
-// mouse that has been let go is the system's, until a click takes it back.
+// SDL has already put a mouse's place in the frame's pixels, and a finger's in fractions of the window,
+// as the renderer's logical size asks; video_pointer_x takes it from there onto the picture, which is
+// what the game thinks in. It also makes a mouse of each finger, which is left out here. A mouse that
+// has been let go is the system's, until a click takes it back.
 static void pointer_event(const SDL_Event *event) {
   switch(event->type) {
     case SDL_MOUSEMOTION:
       if(mouse_captured && event->motion.which != SDL_TOUCH_MOUSEID) {
-        pointer_move(event->motion.x, event->motion.y);
+        pointer_move(video_pointer_x(event->motion.x, event->motion.y, frame_width), event->motion.y);
       }
       break;
     case SDL_MOUSEBUTTONDOWN:
@@ -255,7 +340,8 @@ static void pointer_event(const SDL_Event *event) {
         int down = event->type == SDL_MOUSEBUTTONDOWN;
         if(event->button.button == SDL_BUTTON_LEFT) {
           if(down) {
-            pointer_move(event->button.x, event->button.y);
+            pointer_move(video_pointer_x(event->button.x, event->button.y, frame_width),
+                        event->button.y);
           }
           pointer_button(0, down);
         } else if(event->button.button == SDL_BUTTON_RIGHT) {
@@ -266,14 +352,20 @@ static void pointer_event(const SDL_Event *event) {
     case SDL_FINGERDOWN:
     case SDL_FINGERMOTION:
     case SDL_FINGERUP: {
+      // A finger's place is a fraction of the window; the renderer's own letterboxing comes off first.
+      int window_w, window_h;
+      SDL_GetWindowSize(window, &window_w, &window_h);
+      float lx, ly;
+      SDL_RenderWindowToLogical(renderer, event->tfinger.x * window_w, event->tfinger.y * window_h,
+                               &lx, &ly);
+      int x = video_pointer_x((int)lx, (int)ly, frame_width), y = (int)ly;
       long long id = (long long)event->tfinger.fingerId;
-      int x = (int)(event->tfinger.x * kPictureWidth), y = (int)(event->tfinger.y * kPictureHeight);
       if(event->type == SDL_FINGERDOWN) {
         pointer_finger_down(id, x, y);
-      } else if(event->type == SDL_FINGERMOTION) {
-        pointer_finger_move(id, x, y);
-      } else {
+      } else if(event->type == SDL_FINGERUP) {
         pointer_finger_up(id, x, y);
+      } else {
+        pointer_finger_move(id, x, y);
       }
       break;
     }
@@ -281,10 +373,16 @@ static void pointer_event(const SDL_Event *event) {
       if(mouse_captured && event->key.keysym.scancode == SDL_SCANCODE_ESCAPE) {
         set_mouse_captured(0);
       }
+      if(event->key.keysym.scancode == SDL_SCANCODE_F11 ||
+         (event->key.keysym.scancode == SDL_SCANCODE_RETURN &&
+          (event->key.keysym.mod & (KMOD_ALT | KMOD_GUI)))) {
+        set_fullscreen(fullscreen_shown ? 0 : fullscreen_wanted ? fullscreen_wanted : 1);
+      }
       break;
     case SDL_WINDOWEVENT:
-      if(mouse_captured && event->window.event == SDL_WINDOWEVENT_SIZE_CHANGED) {
-        confine_mouse();
+      // The frame follows the window when it is dragged, and when full screen changes its size.
+      if(event->window.event == SDL_WINDOWEVENT_SIZE_CHANGED) {
+        set_frame();
       }
       break;
     default:
@@ -313,7 +411,17 @@ int platform_frame(const uint32_t *rgb, uint8_t *pad, const char *screenshot) {
   SDL_UpdateTexture(texture, NULL, rgb, kPictureWidth * (int)sizeof(rgb[0]));
   SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
   SDL_RenderClear(renderer);
-  SDL_RenderCopy(renderer, texture, NULL, NULL);
+  // The game's own black is what its parts sit in, so a wide frame reads as more of the same screen
+  // and not as a picture pasted on a page. A room's screen comes in three parts, spread out; anything
+  // else comes in one.
+  VideoPiece pieces[kMaxLayoutPieces];
+  int count = video_pieces(frame_width, pieces, kMaxLayoutPieces);
+  for(int i = 0; i < count; i++) {
+    SDL_Rect from = {pieces[i].src_x, pieces[i].src_y, pieces[i].width, pieces[i].height};
+    SDL_Rect to = {pieces[i].x, pieces[i].y, pieces[i].width, pieces[i].height};
+    SDL_RenderCopy(renderer, texture, &from, &to);
+  }
+  keep_mouse_over_the_game(pieces, count);
   if(screenshot) {
     write_screenshot(screenshot);
   }
