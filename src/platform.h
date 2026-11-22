@@ -5,8 +5,11 @@
 #include <stddef.h>
 #include <stdint.h>
 
-// Opens the window, `scale` times the game's picture. Returns 0, or -1 after saying why on stderr.
-int platform_open(int scale);
+#include "config.h"
+
+// Opens the window, `scale` times the game's picture. What the settings say about the keys is read
+// here and then never needed again. Returns 0, or -1 after saying why on stderr.
+int platform_open(int scale, const DvConfig *settings);
 
 // Starts the sound, mono, 16-bit samples at `sample_rate`. No sound card isn't an error: it says so on
 // stderr, and platform_queue_audio does nothing.
@@ -15,9 +18,10 @@ void platform_open_audio(unsigned sample_rate);
 // Sound to play after what's already waiting.
 void platform_queue_audio(const int16_t *samples, size_t count);
 
-// Shows a frame (`rgb`: 256 x 240 pixels by rows, 0x00RRGGBB), waits until it is time for the next, and
-// returns 0 if the player has closed the window. *pad gets the buttons held, in the bits of g_nes.pad.
-// screenshot, if not NULL, names a BMP file to write what the window shows.
+// Shows a frame (`rgb`: 256 x 240 pixels by rows, 0x00RRGGBB) in the middle of the window, waits until
+// it is time for the next, and returns 0 if the player has closed the window. *pad gets the buttons
+// held, in the bits of g_nes.pad. screenshot, if not NULL, names a BMP file to write what the window
+// shows.
 int platform_frame(const uint32_t *rgb, uint8_t *pad, const char *screenshot);
 
 // For playing with the mouse: hides the system's cursor and keeps it over the picture, as the game draws

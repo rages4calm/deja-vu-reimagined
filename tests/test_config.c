@@ -18,14 +18,31 @@ static int failures;
 
 static char path[1024], err[1200];
 
-// Reads this text as a file, starting from `start`; returns the setting, or -1 if the read failed.
-static int read_text(const char *text, int start) {
+// Puts this text in the file.
+static void write_text(const char *text) {
   FILE *f = fopen(path, "wb");
   CHECK(f != NULL);
   fputs(text, f);
   fclose(f);
-  DvConfig c = {start};
+}
+
+// Reads this text as a file over the defaults, starting from `start` for fix_bugs; returns that
+// setting, or -1 if the read failed.
+static int read_text(const char *text, int start) {
+  write_text(text);
+  DvConfig c;
+  config_defaults(&c);
+  c.fix_bugs = start;
   return config_read(path, &c, err, sizeof(err)) ? -1 : c.fix_bugs;
+}
+
+// Reads this text as a file over the defaults, and gives back the whole of it.
+static DvConfig read_settings(const char *text) {
+  DvConfig c;
+  config_defaults(&c);
+  write_text(text);
+  config_read(path, &c, err, sizeof(err));
+  return c;
 }
 
 int main(int argc, char **argv) {
@@ -34,6 +51,15 @@ int main(int argc, char **argv) {
     return 2;
   }
   snprintf(path, sizeof(path), "%s/test_config.ini", argv[1]);
+
+  // The defaults, which the README's Controls and Settings tables describe.
+  {
+    DvConfig d;
+    config_defaults(&d);
+    CHECK(d.fix_bugs == 0 && d.fix_text == 0 && d.mouse_and_touch == 0);
+    CHECK(!strcmp(d.keys[kDvKeyUp], "up, w") && !strcmp(d.keys[kDvKeyDown], "down, s"));
+    CHECK(!strcmp(d.keys[kDvKeyA], "x") && !strcmp(d.keys[kDvKeySelect], "right shift"));
+  }
 
   CHECK(read_text("[Features]\nFixBugs = 0\n", 1) == 0);
   CHECK(read_text("[Features]\nFixBugs = 1\n", 0) == 1);
@@ -52,25 +78,32 @@ int main(int argc, char **argv) {
 
   // The other setting, on its own.
   {
-    FILE *f = fopen(path, "wb");
-    CHECK(f != NULL);
-    fputs("[Features]\nFixText = 1\n", f);
-    fclose(f);
-    DvConfig other = {0};
-    CHECK(config_read(path, &other, err, sizeof(err)) == 0);
+    DvConfig other = read_settings("[Features]\nFixText = 1\n");
     CHECK(other.fix_text == 1 && other.fix_bugs == 0);
-    f = fopen(path, "wb");
-    CHECK(f != NULL);
-    fputs("[Features]\nMouseAndTouch = 1\n", f);
-    fclose(f);
-    DvConfig mouse = {0};
-    CHECK(config_read(path, &mouse, err, sizeof(err)) == 0);
+    DvConfig mouse = read_settings("[Features]\nMouseAndTouch = 1\n");
     CHECK(mouse.mouse_and_touch == 1 && mouse.fix_text == 0 && mouse.fix_bugs == 0);
+  }
+
+  // The keys. The names are SDL's; which ones are real is the window's business, not this file's.
+  {
+    DvConfig keys = read_settings("[Controls]\nKeyA = c\nKeyUp = keypad 8\n");
+    CHECK(!strcmp(keys.keys[kDvKeyA], "c"));
+    CHECK(!strcmp(keys.keys[kDvKeyUp], "keypad 8"));
+    CHECK(!strcmp(keys.keys[kDvKeyB], "z"));  // what it doesn't name is as it was
+    CHECK(read_settings("[controls]\nkeyb = v\n").keys[kDvKeyB][0] == 'v');
+    // Lines it can't use: no keys at all, a name too long to hold, and one that isn't a Key setting.
+    DvConfig bad = read_settings("[Controls]\nKeyA =\nKeyB = zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+                                "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+                                "zzzzzzzzzzzzzzzzzzzzzzz\nKeyHome = q\nKeyA = j\n");
+    CHECK(bad.keys[kDvKeyA][0] == 'j');   // the good line after the bad ones still counts
+    CHECK(bad.keys[kDvKeyB][0] == 'z');   // the too-long list was skipped
   }
 
   // No file: it says so, and the settings stay.
   remove(path);
-  DvConfig c = {1};
+  DvConfig c;
+  config_defaults(&c);
+  c.fix_bugs = 1;
   err[0] = 0;
   CHECK(config_read(path, &c, err, sizeof(err)) == -1);
   CHECK(err[0] != 0 && c.fix_bugs == 1);

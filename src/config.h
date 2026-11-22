@@ -5,11 +5,25 @@
 
 #include <stddef.h>
 
+enum {
+  // The keys the player can name, in this order, as the [Controls] section's Key* settings.
+  kDvKeyUp, kDvKeyDown, kDvKeyLeft, kDvKeyRight, kDvKeyA, kDvKeyB, kDvKeyStart, kDvKeySelect,
+  kDvKeyCount,
+  kDvKeyNamesSize = 96,  // "up, w" and the like: names separated by commas
+};
+
 typedef struct DvConfig {
   int fix_bugs;  // [Features] FixBugs
   int fix_text;  // [Features] FixText
   int mouse_and_touch;  // [Features] MouseAndTouch
+  // [Controls] Key*: the keys for each NES button, by the names SDL gives them, because that is what
+  // the window looks them up by (src/platform_sdl.c). A name it doesn't know is reported and left out.
+  char keys[kDvKeyCount][kDvKeyNamesSize];
 } DvConfig;
+
+// The settings as if no file had said anything: the game as the NES played it, with the keys the
+// README's Controls table says. Call this before config_read, which changes only what the file names.
+void config_defaults(DvConfig *config);
 
 // Reads the file at `path` over what's in `config`. A line it can't use is reported on stderr and skipped,
 // so a typo doesn't stop the game. Returns 0, or -1 if there's no such file, with a reason in err.

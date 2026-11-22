@@ -3,6 +3,7 @@
 
 #include <ctype.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 static int same_text(const char *a, const char *b) {
@@ -38,6 +39,35 @@ static int parse_bool(const char *text, int *v) {
   return 0;
 }
 
+// The keys the game answers to unless the file says otherwise. The first of each is what the README's
+// Controls table promises; the rest are for hands that rest somewhere else. Escape is not one of them:
+// with the mouse on it lets the mouse go (src/platform_sdl.c).
+void config_defaults(DvConfig *config) {
+  static const char *const kKeys[kDvKeyCount] = {
+      "up, w", "down, s", "left, a", "right, d", "x", "z", "return, kp_enter", "right shift",
+  };
+  config->fix_bugs = 0;
+  config->fix_text = 0;
+  config->mouse_and_touch = 0;
+  for(int i = 0; i < kDvKeyCount; i++) {
+    snprintf(config->keys[i], kDvKeyNamesSize, "%s", kKeys[i]);
+  }
+}
+
+// Which of the [Controls] Key* settings this is, or -1.
+static int key_setting(const char *key) {
+  static const char *const kNames[kDvKeyCount] = {
+      "keyup",   "keydown",  "keyleft",  "keyright",
+      "keya",    "keyb",     "keystart", "keyselect",
+  };
+  for(int i = 0; i < kDvKeyCount; i++) {
+    if(same_text(key, kNames[i])) {
+      return i;
+    }
+  }
+  return -1;
+}
+
 // Returns whether the setting exists and its value is good.
 static int apply(DvConfig *config, const char *section, const char *key, const char *value) {
   if(same_text(section, "Features") && same_text(key, "FixBugs")) {
@@ -48,6 +78,17 @@ static int apply(DvConfig *config, const char *section, const char *key, const c
   }
   if(same_text(section, "Features") && same_text(key, "MouseAndTouch")) {
     return parse_bool(value, &config->mouse_and_touch);
+  }
+  if(same_text(section, "Controls")) {
+    int which = key_setting(key);
+    if(which < 0) {
+      return 0;
+    }
+    if(!*value || strlen(value) >= kDvKeyNamesSize) {
+      return 0;  // nothing to answer to, or a list too long to hold
+    }
+    snprintf(config->keys[which], kDvKeyNamesSize, "%s", value);
+    return 1;
   }
   return 0;
 }

@@ -3,8 +3,9 @@
 
 #include <stdio.h>
 
-int platform_open(int scale) {
+int platform_open(int scale, const DvConfig *settings) {
   (void)scale;
+  (void)settings;
   fprintf(stderr, "dejavu: built without SDL2, so there's no window (tools/fetch_sdl2.py, then CMake's "
                   "configure step again)\n");
   return -1;

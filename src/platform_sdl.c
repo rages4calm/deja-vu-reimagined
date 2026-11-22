@@ -2,6 +2,7 @@
 #include "platform.h"
 
 #include <stdio.h>
+#include <string.h>
 
 #include "pointer.h"
 
@@ -17,6 +18,7 @@ enum {
   kAudioChunk = 512,      // samples the sound card takes at a time
   kAudioTargetFrames = 3, // how much to keep waiting: enough not to run dry, little enough to feel prompt
   kAudioMaxFrames = 10,   // more than this and it has fallen behind (a stall): start over
+  kKeysPerButton = 4,     // names the [Controls] section may give one button
 };
 
 // The NES's NTSC frame rate: 1,789,772.7 CPU cycles a second, 29,780.5 cycles a frame.
@@ -31,8 +33,55 @@ static SDL_AudioDeviceID audio;
 static unsigned audio_rate;
 static int audio_started;
 static int mouse_captured;
+// The keys for each NES button, by the names the settings gave (src/config.h).
+static SDL_Scancode key_codes[kDvKeyCount][kKeysPerButton];
+static int key_count[kDvKeyCount];
 
-int platform_open(int scale) {
+// One name out of "up, w": with the spaces around it gone, which is what SDL looks names up by.
+static char *next_name(char **where) {
+  char *start = *where;
+  while(*start == ',' || *start == ' ' || *start == '\t') {
+    start++;
+  }
+  if(!*start) {
+    return NULL;
+  }
+  char *comma = start + strcspn(start, ",");  // where this name ends in the list
+  char *end = comma;
+  while(end > start && (end[-1] == ' ' || end[-1] == '\t')) {
+    end--;
+  }
+  *end = 0;
+  *where = *comma ? comma + 1 : comma;
+  return start;
+}
+
+// Which keys answer to each button. A name SDL doesn't have is said out loud and left out, so a typo
+// in the settings costs one key and not the game.
+static void read_key_names(const DvConfig *settings) {
+  for(int button = 0; button < kDvKeyCount; button++) {
+    char names[kDvKeyNamesSize];
+    snprintf(names, sizeof(names), "%s", settings->keys[button]);
+    char *where = names;
+    for(char *name = next_name(&where); name; name = next_name(&where)) {
+      SDL_Scancode code = SDL_GetScancodeFromName(name);
+      if(code == SDL_SCANCODE_UNKNOWN) {
+        fprintf(stderr, "dejavu: \"%s\" isn't a key's name, so nothing answers to it\n", name);
+        continue;
+      }
+      if(key_count[button] < kKeysPerButton) {
+        key_codes[button][key_count[button]++] = code;
+      } else {
+        fprintf(stderr, "dejavu: only %d keys can answer to one button: the rest are left out\n",
+                kKeysPerButton);
+        break;
+      }
+    }
+  }
+}
+
+int platform_open(int scale, const DvConfig *settings) {
+  read_key_names(settings);
   SDL_SetMainReady();
   if(SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER)) {
     fprintf(stderr, "dejavu: can't start SDL: %s\n", SDL_GetError());
@@ -110,17 +159,26 @@ void platform_show_error(const char *message) {
 #endif
 }
 
+static int key_is_held(int button, const Uint8 *keys) {
+  for(int i = 0; i < key_count[button]; i++) {
+    if(keys[key_codes[button][i]]) {
+      return 1;
+    }
+  }
+  return 0;
+}
+
 static uint8_t read_buttons(void) {
   const Uint8 *keys = SDL_GetKeyboardState(NULL);
   uint8_t pad = 0;
-  if(keys[SDL_SCANCODE_X]) pad |= kPadA;
-  if(keys[SDL_SCANCODE_Z]) pad |= kPadB;
-  if(keys[SDL_SCANCODE_RSHIFT]) pad |= kPadSelect;
-  if(keys[SDL_SCANCODE_RETURN]) pad |= kPadStart;
-  if(keys[SDL_SCANCODE_UP]) pad |= kPadUp;
-  if(keys[SDL_SCANCODE_DOWN]) pad |= kPadDown;
-  if(keys[SDL_SCANCODE_LEFT]) pad |= kPadLeft;
-  if(keys[SDL_SCANCODE_RIGHT]) pad |= kPadRight;
+  if(key_is_held(kDvKeyUp, keys)) pad |= kPadUp;
+  if(key_is_held(kDvKeyDown, keys)) pad |= kPadDown;
+  if(key_is_held(kDvKeyLeft, keys)) pad |= kPadLeft;
+  if(key_is_held(kDvKeyRight, keys)) pad |= kPadRight;
+  if(key_is_held(kDvKeyA, keys)) pad |= kPadA;
+  if(key_is_held(kDvKeyB, keys)) pad |= kPadB;
+  if(key_is_held(kDvKeyStart, keys)) pad |= kPadStart;
+  if(key_is_held(kDvKeySelect, keys)) pad |= kPadSelect;
   if(controller) {
     // By position: the NES's A is on the right and its B to the left of it.
     if(SDL_GameControllerGetButton(controller, SDL_CONTROLLER_BUTTON_B)) pad |= kPadA;

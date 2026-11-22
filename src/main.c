@@ -22,7 +22,8 @@
 //            palette and OAM, as dv_harness --state-out does for the reference
 // --extract-assets  make dejavu_assets.dat from the dump, and stop
 // --config   the settings file (default: dejavu.user.ini next to the program, or else dejavu.ini there;
-//            with neither, the defaults). It says which of the original's bugs to fix (src/config.h)
+//            with neither, the defaults). It says which of the original's bugs to fix and what keys the
+//            game answers to (src/config.h)
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -54,6 +55,7 @@ static uint32_t palette_rgb[kPpuColors];
 static uint32_t picture_rgb[kScreenWidth * kScreenHeight];
 static int16_t audio[4096];
 static GameData game_data;
+static DvConfig settings;  // what dejavu.ini said, keys and all
 static int fix_text;     // the settings' FixText
 static int mouse_and_touch;  // the settings' MouseAndTouch
 static int show_errors;  // playing in a window: an error that stops the game has to be seen
@@ -140,23 +142,23 @@ static int load_game_data(const char *rom_path, const char *dir) {
 // The settings, from the file named, or else dejavu.user.ini or dejavu.ini next to the program. Only a
 // file named and not there is an error: the game has its defaults. Returns 0, or -1 after saying why.
 static int load_settings(const char *path, const char *dir) {
-  DvConfig config = {.fix_bugs = 0};
   char err[1200], name[1100];
+  config_defaults(&settings);
   if(path) {
-    if(config_read(path, &config, err, sizeof(err))) {
+    if(config_read(path, &settings, err, sizeof(err))) {
       report_error(err);
       return -1;
     }
   } else {
     snprintf(name, sizeof(name), "%s%s", dir, "dejavu.user.ini");
-    if(config_read(name, &config, err, sizeof(err))) {
+    if(config_read(name, &settings, err, sizeof(err))) {
       snprintf(name, sizeof(name), "%s%s", dir, "dejavu.ini");
-      config_read(name, &config, err, sizeof(err));
+      config_read(name, &settings, err, sizeof(err));
     }
   }
-  g_fix_bugs = config.fix_bugs;
-  fix_text = config.fix_text;
-  mouse_and_touch = config.mouse_and_touch;
+  g_fix_bugs = settings.fix_bugs;
+  fix_text = settings.fix_text;
+  mouse_and_touch = settings.mouse_and_touch;
   return 0;
 }
 
@@ -251,7 +253,9 @@ static void write_screenshot(const char *path) {
 static void usage(FILE *f) {
   fprintf(f, "usage: dejavu [ROM] [--scale N] [--save FILE] [--frames N] [--screenshot FILE.bmp] "
              "[--audio-wav FILE] [--no-window] [--movie FILE.inp] [--extract-assets] [--config FILE]\n"
-             "keys: arrows, X = A, Z = B, Enter = Start, right Shift = Select; or a game controller\n");
+             "keys: arrows or WASD, X = A, Z = B, Enter = Start, right Shift = Select; or a game "
+             "controller\n"
+             "      (dejavu.ini's [Controls] section names other keys)\n");
 }
 
 int main(int argc, char **argv) {
@@ -342,7 +346,7 @@ int main(int argc, char **argv) {
   }
   emu_set_frame_hook(draw_picture);
   ppu_make_palette(palette_rgb);
-  if(window && platform_open(scale)) {
+  if(window && platform_open(scale, &settings)) {
     report_error("can't open the window");
     return 1;
   }
