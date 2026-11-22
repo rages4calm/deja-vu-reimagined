@@ -57,6 +57,22 @@ own cursor bounds anyway. Touch goes through `SDL_RenderWindowToLogical` first, 
 is a fraction of the window, not of the frame. The mouse is kept inside the pieces that are up: a
 room's screen reaches the frame's right edge, any other screen stops where the picture does.
 
+## The settings menu
+
+`F1` opens a panel at the frame's right edge. The panel's model is `src/menu.c`: the rows, what they
+hold, and a 5×7 capital font cut into the source the way `src/png.c` carries its own bytes — nothing
+to load, and nothing for the window to know about words. The window paints it into a texture with one
+logical pixel per font pixel, so it scales square with the picture; at twenty characters it is as wide
+as its longest hint. A wide frame has black at the right for it to sit in; a stock 4:3 frame doesn't,
+so there it covers the right of the picture — with the game stood still, as it does paused, that's
+nothing lost.
+
+It walks on the game's own buttons — the player's keys and the controller's — read as events, not
+polled, so no press is too quick to land and a held one repeats at the system's own pace. Volume,
+frame, scaling and fullscreen the window carries out as they're chosen; SwapAB and MouseAndTouch
+belong to `main.c`, which reads them back through `platform_menu()` between frames. The menu writes
+nothing to any file: what it sets rides until the run ends.
+
 ## What stays the same
 
 `--no-window`, `--screenshot` without a window, and every check write the same 256 x 240 pixels with

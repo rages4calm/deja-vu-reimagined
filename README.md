@@ -88,6 +88,15 @@ side — in the `screenshots` folder next to the program.
 experiment, not for saving: the moment lives in the window and dies with it, and it never touches
 your save file ([Kept moments](docs/saves.md#kept-moments)).
 
+`F1` opens the settings menu at the right edge of the frame: volume, widescreen, integer scaling,
+fullscreen, swapping A and B, and the mouse. The game stands still while it's open — the way it does
+paused, and for the same reason — but the sound plays on, so the volume row can be heard as it moves.
+The game's own buttons walk it, keys and controller alike, however you've remapped them: the d-pad
+moves and turns, A or Start picks, B steps out and `F1` shuts it. Choices take effect on the spot,
+for this run only — to keep one, put it in `dejavu.ini` (see [Settings](#settings)). On a stock 4:3
+frame the panel sits over the right of the picture, since that's all the room there is; any wider
+frame has black at the right for it to sit in instead.
+
 ## Saves
 Your save is `saves/dejavu.sav` next to the program. To use another file, choose it with `--save`:
 
@@ -117,7 +126,9 @@ In these examples, `dejavu` means the program, so use its full path unless you'r
 
 ## Settings
 Settings are in `dejavu.ini` next to the program, and the file says what each one does. To keep yours when
-you update, copy it to `dejavu.user.ini` there: the game reads that one instead.
+you update, copy it to `dejavu.user.ini` there: the game reads that one instead. Most of them can be
+changed while playing too — `F1` opens the [menu](#controls) in the window, which takes choices at once
+and keeps them for that run only, writing nothing anywhere.
 
 | Setting | Default | What it does |
 |---|---|---|
