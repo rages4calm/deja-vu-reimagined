@@ -1,0 +1,31 @@
+[package]
+name = "dejavu-remaster"
+version = "0.1.0"
+edition = "2021"
+description = "Deja Vu on the GPU: the same C game (../src), shown through wgpu instead of SDL2"
+license = "MIT"
+publish = false
+
+[[bin]]
+name = "dejavu-remaster"
+path = "src/main.rs"
+
+[dependencies]
+wgpu = "30"
+winit = "0.30"
+cpal = "0.18"
+gilrs = "0.11"
+pollster = "1"
+bytemuck = { version = "1", features = ["derive"] }
+png = "0.18"
+fontdue = "0.9"
+librashader = { version = "0.12", default-features = false, features = ["runtime-wgpu", "presets", "preprocess"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_UI_WindowsAndMessaging", "Win32_Foundation"] }
+
+[build-dependencies]
+cc = "1"
+
+[profile.release]
+debug = 1

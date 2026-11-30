@@ -66,8 +66,52 @@ static int mouse_and_touch;  // the settings' MouseAndTouch
 static int show_errors;  // playing in a window: an error that stops the game has to be seen
 static EmuState *kept;   // the moment F5 kept, if any: in this run only, so nothing frees it
 
+// For the GPU window's remastered layout (remaster/): the same frame drawn again with no sprites,
+// so the window can tell the background from what the game draws on top of it (the room's objects,
+// the cursor). Off unless that window asks; the renderer only reads the PPU, so a second pass
+// changes nothing in the game.
+static uint16_t picture_background[kScreenWidth * kScreenHeight];
+int g_want_background_layer;
+
 static void draw_picture(void) {
   ppu_render_frame(picture);
+  if(g_want_background_layer) {
+    uint8_t oam[sizeof(g_nes.oam)];
+    memcpy(oam, g_nes.oam, sizeof(oam));
+    memset(g_nes.oam, 0xFF, sizeof(g_nes.oam));
+    ppu_render_frame(picture_background);
+    memcpy(g_nes.oam, oam, sizeof(oam));
+  }
+}
+
+const uint16_t *dv_picture_background(void) {
+  return picture_background;
+}
+
+// The game's RAM, read-only, for the GPU window to see which picture is up (scene, $0515).
+const uint8_t *dv_ram(void) {
+  return g_nes.ram;
+}
+
+// Read-only too: the program ROM (the GPU window reads the rooms' clickable areas from it) and the
+// nametables (it reads the words the game has put on screen, to set them in a real font).
+const uint8_t *dv_prg(void) {
+  return g_nes.prg;
+}
+
+const uint8_t *dv_ciram(void) {
+  return g_nes.ciram;
+}
+
+// For a window that draws on the GPU (remaster/): the frame platform_frame is about to show, as
+// the PPU's own palette indices with the emphasis bits, and the 512 colors those indices mean.
+// The RGB frame platform_frame takes is made from exactly these two.
+const uint16_t *dv_picture_indexed(void) {
+  return picture;
+}
+
+const uint32_t *dv_palette_rgb(void) {
+  return palette_rgb;
 }
 
 // SwapAB: what the player holds as A plays B and the other way round, on keys, controller and

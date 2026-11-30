@@ -1,178 +1,129 @@
-# Deja Vu for PC
+# Deja Vu: Reimagined
 
-Play the NES version of *Deja Vu*, the point-and-click detective mystery, as a native program on your
-computer, with no emulator. It's the original game rewritten in C, and it looks, sounds and plays like
-the NES version.
+The NES detective game *Deja Vu* (1990), shown in a new way: hand-painted widescreen rooms, a 1940s
+detective's desk for an interface, every word set in a real typewriter face, mouse play, GPU scaling and
+shaders. Underneath, it's still the original game, running unchanged.
 
-You need your own copy of the game. The pictures, text, music and other large data aren't included: they
-come from your own ROM.
+You need your own copy of the game (*Deja Vu (USA)* for the NES). Nothing from the game is included here.
 
-## Download for Windows
-1. Download the zip from the [releases page](https://github.com/geno55/deja-vu/releases) and unzip it.
-2. Copy your dump of *Deja Vu (USA)* for the NES into that folder, and name it `Deja Vu (USA).nes`.
-3. Run `dejavu.exe`.
+> **Work in progress.** The new interface works, and the first rooms are painted. The rest of the
+> paintings are being made now. Until a room has its painting, it shows the original
+> NES picture, large, in the same layout.
 
-Windows may warn you about an unrecognized program, because the download isn't signed.
+## Want the faithful version?
 
-After the first run, the game no longer needs your ROM. It keeps what it needs in `dejavu_assets.dat` next
-to the program. That file is a copy of the game's data, so please don't share it.
+This started as a personal project, something I was making for myself. People wanted me to share it, so
+here it is. But it's deliberately *not* the game as it was.
 
-## Build it yourself
-On other systems, or to work on the game, build it from source. It takes a few minutes.
+**To play *Deja Vu* exactly as it was on the NES, use the project this is built on,
+[geno55/deja-vu](https://github.com/geno55/deja-vu).** It's a careful, faithful C port checked frame by
+frame against the original, and all the hard work behind this one is theirs.
 
-**1. Install the tools.** You need [Git](https://git-scm.com/downloads),
-[CMake](https://cmake.org/download/) 3.20 or newer, [Python 3](https://www.python.org/downloads/) and a C
-compiler (on Windows,
-[Visual Studio](https://visualstudio.microsoft.com/downloads/) with "Desktop development with C++").
+## What this is (and isn't)
 
-**2. Get the code.**
+It's hard to name, so here is what it is and how it's built:
+
+- **Not a recomp.** A recompilation translates the game's machine code into a native program with a tool.
+  Nothing here was recompiled.
+- **Not just a decomp port.** [geno55/deja-vu](https://github.com/geno55/deja-vu) is the decompilation:
+  the game's 6502 code taken apart and rewritten by hand in C, matching the original. This project
+  starts from that code.
+- **Not a remake.** A remake rebuilds the game in a new engine and writes the rules again. Here the
+  original game logic still runs, untouched, and still decides everything: what you can click, what
+  happens, what's said.
+
+The best word for it is a **reimagining**: the same game, frame-exact underneath, presented again on
+top. A new frontend reads the game's state (the room, the words it's typing, your inventory, the
+clickable areas) and draws its own version of the screen. A click on the new screen becomes a click
+on the original button or spot, so the game can't tell the difference.
+
+## What's new
+
+- **Painted widescreen rooms.** Each room is repainted at 3:2 with the original picture's framing in the
+  middle, so every clickable spot is exactly where it always was. Doors, drawers and people that come
+  and go are separate painted layers over the room, so every state of a room matches. So are objects
+  you can take, like the coat and the gun.
+- **A detective's desk for an interface.** The verbs are brass plaques on a notepad. When the game talks,
+  its words are typed onto the paper at the game's own pace. Your inventory is a notebook page, the
+  exits a floor-plan plate. All the text is set live in Courier Prime, so it's always correct and sharp
+  at any size.
+- **Mouse play.** Click the plaques and the room directly. The pointer turns into a magnifier over
+  anything you can examine.
+- **GPU rendering.** Any window size, crisp scaling, and built-in looks (sharp pixels, CRT, LCD), plus
+  RetroArch `.slangp` shader presets through librashader.
+- **The classic look is one key away.** F3 switches between the new layout and the original screen.
+
+Everything from the faithful port still works: its settings, saves (compatible with emulator saves),
+optional bug and typo fixes, widescreen, gamepads and the F1 menu.
+
+## Build and play
+
+On Windows (it's the only system tried so far). You need [Rust](https://rustup.rs/) with the MSVC
+toolchain, Visual Studio's C tools ("Desktop development with C++"), and
+[clang](https://releases.llvm.org/) on your `PATH`.
 
 ```bash
-git clone https://github.com/geno55/deja-vu
+git clone https://github.com/rages4calm/deja-vu-reimagined
 ```
 
 ```bash
-cd deja-vu
+cd deja-vu-reimagined/remaster
 ```
 
-**3. Add your game.** Copy your dump of *Deja Vu (USA)* for the NES into the `deja-vu` folder, and name it
-`Deja Vu (USA).nes`.
+```bash
+cargo build --release
+```
 
-**4. Install SDL2,** which provides the window, sound and controller support.
+Put your dump of *Deja Vu (USA)* in the repository's root folder as `Deja Vu (USA).nes`, then run:
 
-| System | Command |
+```bash
+target/release/dejavu-remaster "../Deja Vu (USA).nes"
+```
+
+The paintings and interface pieces go in `art/hd/` and `art/ui/` and aren't in the repository yet: the
+set is still being made and will be offered as a separate download. Without them it runs with the
+original NES picture in the new layout, or press F3 for the classic screen.
+
+| Key | What it does |
 |---|---|
-| Windows | `python tools/fetch_sdl2.py` |
-| Debian or Ubuntu | `sudo apt install libsdl2-dev` |
-| macOS | `brew install sdl2` |
+| F3 | switch between the new layout and the classic screen |
+| F2 / Shift+F2 | next / previous look (sharp, CRT, LCD, shader presets) |
+| F1 | settings menu |
+| Esc | let go of the mouse (click the window to take it back) |
 
-**5. Build the game.**
+More in [remaster/README.md](remaster/README.md). The classic SDL2 build is still here and builds just
+as it does upstream: see [docs/classic-port.md](docs/classic-port.md).
 
-```bash
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
-```
+## How the art is made
 
-```bash
-cmake --build build --config Release
-```
+**All of the art in this project was created by AI:** the room paintings, the door and object layers,
+and the interface pieces (the desk, notepad, plaques, notebook and cursors). They were generated with
+AI image tools using the game's own pictures as references. Each painting is then fitted back onto the
+original picture, so every clickable area lines up. The code doesn't depend on the art: without it, the
+game shows the original NES pictures.
 
-**6. Play.** On Windows, run `build/Release/dejavu`. On Linux and macOS, run `build/dejavu`.
+`remaster/tools/art_plan.py` reads the game's tables and lists every painting, door layer and object
+layer still needed. `remaster/tools/fit_art.py` fits a finished painting to the original picture.
 
-It has been played on Windows. Linux builds are tested automatically, and macOS builds less often.
+## Credits
 
-## Controls
-
-| NES | Keyboard | Game controller |
-|---|---|---|
-| D-pad | Arrow keys or WASD | D-pad or left stick |
-| A | X | Right face button |
-| B | Z | Bottom face button |
-| Start | Enter or keypad Enter | Start or Menu |
-| Select | Right Shift | Back or View |
-
-Use the d-pad to move the cursor around the picture, the commands and your inventory, and press A to
-click. Any of these keys can be changed, and up to four keys given to one button, in the `[Controls]`
-section of `dejavu.ini` (see [Settings](#settings)).
-
-You can also turn on the mouse and touch screens, with `MouseAndTouch` under [Settings](#settings). The
-game's cursor then follows the pointer on every screen, and menus choose the row under it. The left button
-is A and the right button is B. The system's mouse cursor is hidden and kept in the window: press Esc to
-let it go, for example to move or close the window, and click in the window to take it back. On a touch
-screen, the cursor follows your finger and lifting it clicks, and touching with a second finger is B.
-
-To quit, close the window. Your save is written when the game stops. `P` pauses and unpauses at any
-time, `M` mutes and unmutes, and `F12` saves a picture of the window — a `.bmp` and a `.png` side by
-side — in the `screenshots` folder next to the program.
-
-`F5` keeps the moment you're in and `F9` goes back to it — for going over a hard passage or an
-experiment, not for saving: the moment lives in the window and dies with it, and it never touches
-your save file ([Kept moments](docs/saves.md#kept-moments)).
-
-`F1` opens the settings menu at the right edge of the frame: volume, widescreen, integer scaling,
-fullscreen, swapping A and B, and the mouse. The game stands still while it's open — the way it does
-paused, and for the same reason — but the sound plays on, so the volume row can be heard as it moves.
-The game's own buttons walk it, keys and controller alike, however you've remapped them: the d-pad
-moves and turns, A or Start picks, B steps out and `F1` shuts it. Choices take effect on the spot,
-for this run only — to keep one, put it in `dejavu.ini` (see [Settings](#settings)). On a stock 4:3
-frame the panel sits over the right of the picture, since that's all the room there is; any wider
-frame has black at the right for it to sit in instead.
-
-## Saves
-Your save is `saves/dejavu.sav` next to the program. To use another file, choose it with `--save`:
-
-```bash
-dejavu --save path/to/my-game.sav
-```
-
-Keep your own copy of any save you care about. The game also keeps `saves/dejavu.sav.bak`, the file as it
-was when the game last started, but the next run replaces it.
-
-**Emulator saves work in both directions.** The file is the game's 8 KB of save RAM, the same as an
-emulator's `.sav`. Copy one over and rename it, in either direction. This has been tested with Mesen2;
-other emulators should work the same way, but haven't been tried. More in [docs/saves.md](docs/saves.md).
-
-## Options
-In these examples, `dejavu` means the program, so use its full path unless you're in its folder.
-
-| Option | What it does |
-|---|---|
-| `dejavu path/to/rom.nes` | Uses this ROM, if yours isn't in the `deja-vu` folder when you build. You only need to do this once. |
-| `--scale N` | Sets the window to N times the NES picture (the default is 3). You can also resize the window by dragging it. |
-| `--save FILE` | Uses this save file. |
-| `--config FILE` | Uses this settings file. |
-| `--widescreen RATIO` | Draws the game in a wider frame, for a wide monitor: `off`, `fit`, or a ratio like `16:9`. The pixels stay square, and a room's screen spreads out to fill it (see [docs/display.md](docs/display.md)). |
-| `--fullscreen` | Shows the game on the whole desktop. `F11` and `Alt+Enter` also switch between window and full screen while playing. |
-| `--help` | Lists every option. |
-
-## Settings
-Settings are in `dejavu.ini` next to the program, and the file says what each one does. To keep yours when
-you update, copy it to `dejavu.user.ini` there: the game reads that one instead. Most of them can be
-changed while playing too — `F1` opens the [menu](#controls) in the window, which takes choices at once
-and keeps them for that run only, writing nothing anywhere.
-
-| Setting | Default | What it does |
-|---|---|---|
-| `FixText` | `0` | With `1`, corrects the original's typos, grammar, punctuation and inconsistent spellings. It doesn't affect saves. |
-| `FixBugs` | `0` | With `1`, fixes the original's save check, where a damaged save file is erased or hangs the game, and the capsule warp, which breaks the room you are in when you use the capsules on medicine you haven't taken. Speedruns use that warp. |
-| `MouseAndTouch` | `0` | With `1`, you can play with the mouse or a touch screen as well as the buttons (see [Controls](#controls)). It doesn't affect saves, and `--movie` ignores it. |
-| `Widescreen` | `off` | The frame the game is drawn in, for a wide monitor: `off` (the NES's own), `fit` (as wide as the window), or a ratio like `16:9`. Pixels are never stretched, and a room's screen spreads out into the extra width (see [docs/display.md](docs/display.md)). It doesn't affect saves. |
-| `Fullscreen` | `0` | `0` a window, `1` the whole desktop, `2` the monitor's own mode. `F11` and `Alt+Enter` switch to the window while playing and back to this on the next start. |
-| `IntegerScale` | `1` | With `1` the picture is only ever 2x, 3x, 4x its size, the sharpest it gets. With `0` it fills the window or screen exactly. Pixels stay square either way. |
-| `Volume` | `100` | How loud, in percent: `100` is exactly what the game made, `0` is silence. The same sounds at the same times at any setting, and `--audio-wav` is always the game's own samples. `M` mutes and unmutes while playing. |
-| `SwapAB` | `0` | With `1`, B does A's work and A does B's — keys, controller and mouse together, for hands whose fingers rest the other way round. Recorded movies and saves are untouched. |
-| `KeyUp` ... `KeySelect` | arrows, WASD... | The keys each NES button answers to, by name (`x`, `kp_enter`, `right shift`, ...), up to four per button, separated by commas. A game controller always works whatever you write. |
-
-## How close is it to the NES?
-The game was compared frame by frame with the original running in the Mesen2 emulator, using two recorded
-speedruns. The picture matched pixel for pixel, apart from 11 frames in the run that relies on glitches.
-The colors and sound were also compared by eye and ear. The game's own bugs, typos and quirks are kept, unless you turn on the fixes under
-[Settings](#settings).
-
-There are a few differences:
-- **Slow moments are faster.** Work that took the NES more than a frame now finishes at once, most
-  noticeably when the game writes to save RAM.
-- **Starting up is slightly quicker,** by a fraction of a second.
-- **Sound timing is slightly different within a frame.** The notes are the same and come at the same
-  times, and you shouldn't be able to hear the difference.
-
-The speedruns don't reach every path through the game, so if something plays differently from the NES, it
-may be a bug in this version.
-
-## If something goes wrong
-
-| What you see | What to do |
-|---|---|
-| `built without SDL2, so there's no window` | Do step 4, then repeat step 5. |
-| `this needs your own Deja Vu (USA) ROM` | Put your ROM next to the program, named `Deja Vu (USA).nes`, or run the game once as `dejavu path/to/rom.nes`. |
-| `isn't Deja Vu (USA)` or `isn't the size of Deja Vu (USA)'s ROM` | It must be the USA version for the NES. To check it, run `python tools/check_rom.py path/to/rom.nes`. The header doesn't matter, so any correct dump passes. |
-| `isn't 8 KB, so it isn't a save of this game` | The game leaves that file alone, so move it away or name another with `--save`. |
-| A save you wanted is gone | Look in the `saves` folder next to the program. Saves from older versions stay as `dejavu.sav` in the folder you ran the game from, and the game goes on using one if you start it there. |
-
-## For developers
-This game was rebuilt from a matching disassembly and checked against the original.
-[docs/development.md](docs/development.md) covers building the tests, rebuilding the ROM from the assembly
-and running the comparison harness.
+- **[geno55](https://github.com/geno55) and contributors**, for [geno55/deja-vu](https://github.com/geno55/deja-vu):
+  the matching disassembly, the C port of the game, the documentation of its data, and the
+  frame-by-frame checks. This project is built on that work, and its history is kept here.
+- ***Déjà Vu*** was created by **ICOM Simulations** (1985) and brought to the NES by **Kemco** (1990).
+- **Courier Prime**, by the Courier Prime Project Authors, under the SIL Open Font License
+  ([remaster/fonts/OFL.txt](remaster/fonts/OFL.txt)).
+- **[librashader](https://github.com/SnowflakePowered/librashader)** (MPL-2.0) runs the RetroArch shader
+  presets; **wgpu**, **winit**, **cpal**, **gilrs**, **fontdue** and **png** do the rest, each under its own
+  license.
+- **SDL2** (zlib license) powers the classic build. **Mesen2** (GPL-3.0) is used only by the comparison
+  harness and isn't part of the game.
+- The capsule warp the bug fixes mention was found by others and documented on TASVideos.
 
 ## License
-MIT; see [LICENSE](LICENSE). *Deja Vu* itself belongs to its owners, and the large data has to come from your
-own ROM. Mesen2 (GPL-3.0) is used only by the comparison harness and isn't part of the game.
+
+The code is MIT; see [LICENSE](LICENSE). It keeps geno55's copyright notice alongside this project's.
+
+This is a fan project, not affiliated with or endorsed by the owners of *Déjà Vu*. The game, its name,
+pictures, text and music belong to them. None of it is in this repository: everything the game needs
+comes from your own ROM.

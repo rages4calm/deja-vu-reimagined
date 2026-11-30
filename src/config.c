@@ -109,6 +109,9 @@ static int key_setting(const char *key) {
 
 // Returns whether the setting exists and its value is good.
 static int apply(DvConfig *config, const char *section, const char *key, const char *value) {
+  if(same_text(section, "Remaster")) {
+    return 1;  // the GPU window's own settings (remaster/), which it reads itself; this build has none
+  }
   if(same_text(section, "Features") && same_text(key, "FixBugs")) {
     return parse_bool(value, &config->fix_bugs);
   }
