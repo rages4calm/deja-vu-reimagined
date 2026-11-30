@@ -6,6 +6,8 @@ shaders. Underneath, it's still the original game, running unchanged.
 
 You need your own copy of the game (*Deja Vu (USA)* for the NES). Nothing from the game is included here.
 
+**Discord:** `chrono.trigger` (project author)
+
 > **Work in progress.** The new interface works, and the first rooms are painted. The rest of the
 > paintings are being made now. Until a room has its painting, it shows the original
 > NES picture, large, in the same layout.
@@ -104,6 +106,13 @@ game shows the original NES pictures.
 
 `remaster/tools/art_plan.py` reads the game's tables and lists every painting, door layer and object
 layer still needed. `remaster/tools/fit_art.py` fits a finished painting to the original picture.
+
+## Community
+
+**[R.A.I.D. — Retro AI Development](https://discord.gg/Ad9BwSzctP)** · a Discord for AI-assisted retro
+reverse-engineering, decomp & recomp.
+
+I post all my work there. Join to discuss projects, ask questions, and share ideas.
 
 ## Credits
 
