@@ -1,0 +1,32 @@
+{
+  "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
+  "format": 1,
+  "name": "Deja Vu: Reimagined",
+  "repo": "rages4calm/deja-vu-reimagined",
+  "inputs": [
+    {
+      "id": "game",
+      "label": "Your Deja Vu (USA) NES ROM (.nes). With or without the 16-byte iNES header; other regions and revisions aren't this game.",
+      "formats": [{ "type": "file", "extensions": ["nes"] }],
+      "dumps": [
+        { "name": "USA", "size": 393216, "crc32": "43d01c10" },
+        { "name": "USA (iNES header)", "size": 393232, "crc32": "4a432c5c" }
+      ]
+    }
+  ],
+  "start": {
+    "program": ["DejaVu-Reimagined.exe"],
+    "args": ["{input:game}"]
+  },
+  "saves": [
+    "{install}/saves",
+    "{install}/dejavu.user.ini"
+  ],
+  "folders": {
+    "saves": [{ "path": "{install}/saves" }],
+    "screenshots": [{ "path": "{install}/screenshots" }]
+  },
+  "system": {
+    "windows": { "version": "10", "graphics": { "d3d12": "12" } }
+  }
+}

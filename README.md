@@ -8,6 +8,8 @@ You need your own copy of the game (*Deja Vu (USA)* for the NES). Nothing from t
 
 **Discord:** `chrono.trigger` (project author)
 
+<a href="https://recomplauncher.com"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
+
 ![The street outside Joe's Bar: the original NES screen on the left, Deja Vu: Reimagined on the right](docs/screenshots/before_after.jpg)
 
 **[Watch the trailer](https://github.com/rages4calm/deja-vu-reimagined/releases/download/v0.1.0/Deja-Vu-Reimagined-Trailer.mp4)** (1:18, 1080p60, recorded straight out of the game)
@@ -73,6 +75,9 @@ optional bug and typo fixes, widescreen, gamepads and the F1 menu.
    [releases page](https://github.com/rages4calm/deja-vu-reimagined/releases) and unzip it.
 2. Run `DejaVu-Reimagined.exe`. The first time, it asks for your *Deja Vu (USA)* ROM and keeps what it
    needs, so you only do it once. (Or drop the ROM onto the program.)
+
+Or get it through [RecompLauncher](https://recomplauncher.com), which sets up your ROM and backs up your
+saves (`recomplauncher.json` tells it how).
 
 Windows may warn about an unrecognized program, as it isn't signed: "More info", then "Run anyway".
 The program-only zip is for updating an install you already have, keeping its art folder.

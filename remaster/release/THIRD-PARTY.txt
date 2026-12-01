@@ -1,0 +1,20 @@
+Third-party software in DejaVu-Reimagined.exe
+=============================================
+
+The program is MIT licensed (LICENSE.txt). It is built from these libraries, each under its own
+license, linked into the program:
+
+- wgpu, naga (MIT OR Apache-2.0) - GPU drawing
+- winit (Apache-2.0) - the window and input
+- cpal (Apache-2.0) - sound output
+- gilrs (Apache-2.0 OR MIT) - game controllers
+- fontdue (MIT OR Apache-2.0 OR Zlib) - text rendering
+- png (MIT OR Apache-2.0) - images
+- librashader (MPL-2.0) - RetroArch slang shader presets. Its source is available at
+  https://github.com/SnowflakePowered/librashader
+- glslang, SPIRV-Cross (via librashader; BSD-3-Clause / Apache-2.0)
+- bytemuck, pollster, windows-sys (MIT OR Apache-2.0)
+
+The font Courier Prime is under the SIL Open Font License 1.1 (CourierPrime-OFL.txt).
+
+Full license texts for each are in their source repositories, listed on https://crates.io.
