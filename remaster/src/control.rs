@@ -16,10 +16,18 @@
 //!   shot NAME    save the window to DIR/NAME.png
 //!   nes NAME     save the game's own 256 x 240 frame to DIR/NAME.png (what the NES shows)
 //!   warp RR      go to room RR (hex) as a script would (src/game.c), for tests
+//!   quit         end the run as closing the window does (a recording is finished properly)
+//!   layout       switch between the remastered layout and the classic screen (F3)
+//!   look N       the Nth look: 0 nearest, 1 sharp, 2 crt, 3 lcd, then any presets (F2)
 //!   poke A V     set RAM byte A to V (both hex), as a test sets up a state
 use std::fmt::Write as _;
 
 use crate::gamestate as gs;
+
+/// Asked of the window by `layout` and `look N` (platform.rs applies them, as F3 and F2 would).
+pub static TOGGLE_LAYOUT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+pub static QUIT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+pub static SET_LOOK: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(-1);
 
 enum Step {
     Wait(u32),
@@ -106,6 +114,9 @@ fn parse(line: &str, steps: &mut std::collections::VecDeque<Step>, errors: &mut 
                 let _ = writeln!(errors, "no room {}", f[1]);
             }
         },
+        (Some("quit"), _) => QUIT.store(true, std::sync::atomic::Ordering::Relaxed),
+        (Some("layout"), _) => TOGGLE_LAYOUT.store(true, std::sync::atomic::Ordering::Relaxed),
+        (Some("look"), 2) => SET_LOOK.store(n(1).unwrap_or(0), std::sync::atomic::Ordering::Relaxed),
         (Some("nes"), 2) => steps.push_back(Step::Nes(f[1].to_string())),
         (Some("poke"), 3) => match (usize::from_str_radix(f[1], 16), u8::from_str_radix(f[2], 16)) {
             (Ok(a), Ok(v)) if a < 0x800 => unsafe { (crate::ffi::dv_ram() as *mut u8).add(a).write(v) },
@@ -171,6 +182,9 @@ pub fn frame(text_open: bool, waiting: bool) -> Option<(u8, Option<String>)> {
                     let text = std::fs::read_to_string(&path).unwrap_or_default();
                     let mut lines = text.lines();
                     let id = lines.next().unwrap_or("").trim_start_matches('#').trim().to_string();
+                    if QUIT.load(std::sync::atomic::Ordering::Relaxed) {
+                        return Some((0, None)); // the window closes after this frame
+                    }
                     if id.is_empty() || id == c.id {
                         std::thread::sleep(std::time::Duration::from_millis(15));
                         continue;

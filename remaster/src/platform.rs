@@ -22,6 +22,7 @@ use winit::window::CursorGrabMode;
 use winit::window::{Fullscreen, Window, WindowId};
 
 use crate::audio::{self, Audio};
+use crate::recorder;
 use crate::ffi::{self, DvConfig, Menu, VideoPiece, SCREEN_H, SCREEN_W};
 use crate::gpu::{Gpu, Panel, Remaster, Shot, Viewport};
 use crate::ui::{self, Layout};
@@ -601,7 +602,11 @@ impl App {
         let Some(gpu) = &mut self.gpu else { return };
         let path = screenshot.map(str::to_string).or_else(|| self.pending_shot.take());
         let rm = layout.map(|_| Remaster { quads, sprites: &sprites, exits_ink: &exits_ink });
-        let shot = gpu.draw(frame_width, &pieces, panel, self.viewport, path.is_some(), rm.as_ref());
+        let recording = recorder::active();
+        let shot = gpu.draw(frame_width, &pieces, panel, self.viewport, path.is_some() || recording, rm.as_ref());
+        if let (true, Some(shot)) = (recording, &shot) {
+            recorder::frame(shot);
+        }
         if let (Some(path), Some(shot)) = (path, shot) {
             write_screenshot(&shot, &path);
             if screenshot.is_none() {
@@ -994,7 +999,14 @@ pub extern "C" fn platform_open(scale: c_int, settings: *const DvConfig) -> c_in
     };
     let width = unsafe { ffi::video_frame_width(settings.ratio_w, settings.ratio_h, 256 * scale, 240 * scale) };
     let app = App {
-        want_size: Some(PhysicalSize::new((width * scale) as u32, (SCREEN_H as c_int * scale) as u32)),
+        want_size: Some(
+            // DV_SIZE=WxH sets the window's size for a headless run (a recording at 1920x1080)
+            std::env::var("DV_SIZE")
+                .ok()
+                .filter(|_| fast_capture())
+                .and_then(|s| s.split_once('x').and_then(|(w, h)| Some(PhysicalSize::new(w.parse().ok()?, h.parse().ok()?))))
+                .unwrap_or(PhysicalSize::new((width * scale) as u32, (SCREEN_H as c_int * scale) as u32)),
+        ),
         want_fullscreen: settings.fullscreen != 0,
         window: None,
         gpu: None,
@@ -1178,6 +1190,17 @@ pub extern "C" fn platform_frame(_rgb: *const u32, pad: *mut u8, screenshot: *co
         let in_room = unsafe { ffi::g_room_on_screen } != 0;
         let text_open = in_room && crate::gamestate::text_window_open();
         let waiting = text_open && more_marker_shown();
+        if crate::control::QUIT.load(std::sync::atomic::Ordering::Relaxed) {
+            p.app.running = false;
+        }
+        // a scripted run can switch the layout and the look, as F3 and F2 do
+        if crate::control::TOGGLE_LAYOUT.swap(false, std::sync::atomic::Ordering::Relaxed) {
+            p.app.remastered = !p.app.remastered;
+        }
+        let look = crate::control::SET_LOOK.swap(-1, std::sync::atomic::Ordering::Relaxed);
+        if look >= 0 && !p.app.looks.is_empty() {
+            p.app.set_look(look as usize % p.app.looks.len());
+        }
         let mut control_shot = None;
         unsafe {
             *pad = match crate::control::frame(text_open, waiting) {
@@ -1219,6 +1242,7 @@ pub extern "C" fn platform_menu() -> *const Menu {
 
 #[no_mangle]
 pub extern "C" fn platform_close() {
+    recorder::finish();
     with(|p| {
         p.app.mouse_captured = false;
         p.app.confine_mouse(); // the clip is the whole system's: give it back before going
@@ -1229,6 +1253,10 @@ pub extern "C" fn platform_close() {
 #[no_mangle]
 pub extern "C" fn platform_show_error(message: *const c_char) {
     let text = unsafe { CStr::from_ptr(message) }.to_string_lossy().into_owned();
+    if fast_capture() {
+        eprintln!("dejavu: {text}"); // a headless run never puts a box on anyone's screen
+        return;
+    }
     #[cfg(all(windows, not(debug_assertions)))]
     unsafe {
         use windows_sys::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_ICONERROR};

@@ -19,7 +19,7 @@ DIR = REPO / "build" / "play"
 EXE = REPO / "remaster" / "target" / "release" / "dejavu-remaster.exe"
 
 
-def start():
+def start(extra=()):
     DIR.mkdir(parents=True, exist_ok=True)
     for f in ("in.txt", "out.txt"):
         (DIR / f).unlink(missing_ok=True)
@@ -28,7 +28,7 @@ def start():
     env = dict(os.environ, DV_FAST="1", DV_CONTROL=str(DIR))
     log = open(DIR / "game.log", "w")
     p = subprocess.Popen([str(EXE), str(REPO / "Deja Vu (USA).nes"), "--config", str(cfg),
-                          "--save", str(DIR / "play.sav"), "--frames", "100000000"],
+                          "--save", str(DIR / "play.sav"), "--frames", "100000000", *extra],
                          env=env, stdout=log, stderr=subprocess.STDOUT, cwd=str(DIR))
     (DIR / "pid").write_text(str(p.pid))
     print(f"started, pid {p.pid}")
@@ -56,8 +56,8 @@ def stop():
 
 
 if __name__ == "__main__":
-    if sys.argv[1:] == ["--launch"]:
-        start()
+    if sys.argv[1:2] == ["--launch"]:
+        start(sys.argv[2:])  # anything after --launch goes to the game (--audio-wav FILE, ...)
     elif sys.argv[1:] == ["--stop"]:
         stop()
     else:

@@ -1,6 +1,6 @@
 # Deja Vu: Reimagined
 
-The NES detective game *Deja Vu* (1990), shown in a new way: hand-painted widescreen rooms, a 1940s
+The NES detective game *Deja Vu* (1990), shown in a new way: widescreen rooms repainted with AI art, a 1940s
 detective's desk for an interface, every word set in a real typewriter face, mouse play, GPU scaling and
 shaders. Underneath, it's still the original game, running unchanged.
 
@@ -9,6 +9,8 @@ You need your own copy of the game (*Deja Vu (USA)* for the NES). Nothing from t
 **Discord:** `chrono.trigger` (project author)
 
 ![The street outside Joe's Bar: the original NES screen on the left, Deja Vu: Reimagined on the right](docs/screenshots/before_after.jpg)
+
+**[Watch the trailer](https://github.com/rages4calm/deja-vu-reimagined/releases/download/v0.1.0/Deja-Vu-Reimagined-Trailer.mp4)** (1:18, 1080p60, recorded straight out of the game)
 
 | | |
 |---|---|
