@@ -237,6 +237,8 @@ pub struct Frame<'a> {
     pub scene: u8,
     pub painting: bool,
     pub layers: &'a [(u8, usize)],
+    /// the painted objects on screen and where a click on each goes (`onto_object`)
+    pub objects: &'a [Object],
     pub mouse: Option<(f32, f32)>, // the pointer, when the mouse is in play
     pub waiting: bool,             // the game shows its "more" marker
 }
@@ -333,8 +335,9 @@ pub fn draw(f: &Frame, window: (f32, f32)) -> Vec<Quad> {
     if let Some((x, y)) = at {
         let mut look = false;
         if l.painting.contains(x, y) {
-            if let Some((nx, ny)) = l.to_nes(x, y, open) {
-                look = l.square.contains(x, y)
+            if let Some(nes) = l.to_nes(x, y, open) {
+                let (nx, ny) = onto_object(f.objects, nes);
+                look = (l.square.contains(x, y) || (nx, ny) != nes)
                     && gamestate::hotspots(gamestate::room()).iter().any(|h| (h.0..h.1).contains(&nx) && (h.2..h.3).contains(&ny));
             }
         }
@@ -345,9 +348,36 @@ pub fn draw(f: &Frame, window: (f32, f32)) -> Vec<Quad> {
     q
 }
 
+/// A painted object on screen: where its paint is, on the 112 x 112 picture, and the point on the NES
+/// screen (the middle of the object's own clickable area) that a click on that paint is sent to.
+#[derive(Clone, Copy, Debug)]
+pub struct Object {
+    pub paint: (i32, i32, i32, i32),
+    pub target: (i32, i32),
+}
+
+/// A painting puts an object roughly where the game has it, but the game's clickable area for it can be
+/// as small as 8 x 8 NES pixels (a jar, a glass). A click on the painted object goes to the object's own
+/// area, so what you see is what you click. `objects` is topmost first; other clicks are left alone.
+pub fn onto_object(objects: &[Object], (x, y): (i32, i32)) -> (i32, i32) {
+    let (px, py) = (x - crate::layout::PICTURE.0 as i32, y - crate::layout::PICTURE.1 as i32);
+    objects
+        .iter()
+        .find(|o| (o.paint.0..o.paint.2).contains(&px) && (o.paint.1..o.paint.3).contains(&py))
+        .map_or((x, y), |o| o.target)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_click_on_painted_paint_goes_to_its_object() {
+        // a jar painted at 70..90 x 60..80 of the picture, whose game area is around (108, 132)
+        let jar = [Object { paint: (70, 60, 90, 80), target: (108, 132) }];
+        assert_eq!(onto_object(&jar, (16 + 75, 32 + 65)), (108, 132));
+        assert_eq!(onto_object(&jar, (16 + 10, 32 + 10)), (26, 42));
+    }
     use crate::art::Square;
 
     #[test]

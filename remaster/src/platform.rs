@@ -94,6 +94,7 @@ struct App {
     layout: Option<Layout>,
     font: Option<crate::font::Font>,
     text_open: bool,
+    objects: Vec<ui::Object>, // painted objects on screen, topmost first, for clicks (ui::onto_object)
 }
 
 struct Platform {
@@ -150,7 +151,8 @@ impl App {
     /// pointer then stays where it was for the game.
     fn pointer_place(&self, position: PhysicalPosition<f64>) -> Option<(c_int, c_int)> {
         if let Some(layout) = &self.layout {
-            return layout.to_nes(position.x as f32, position.y as f32, self.text_open);
+            let nes = layout.to_nes(position.x as f32, position.y as f32, self.text_open)?;
+            return Some(ui::onto_object(&self.objects, nes));
         }
         let (x, y) = self.to_frame(position);
         Some((self.pointer_x(x, y), y))
@@ -493,6 +495,7 @@ impl App {
         let mut frame_width = self.frame_width;
         let mut sprites = Vec::new();
         let mut layers = Vec::new();
+        let mut objects = Vec::new();
         let scene = unsafe { *ffi::g_ram_scene() };
         let mut painted = scene;
         if remaster {
@@ -524,6 +527,17 @@ impl App {
                             continue;
                         }
                         layers.push((painted, i));
+                        // where a click on it goes: the middle of the clickable area under the sprite's
+                        // first tile (its place on the list is its top left)
+                        if let Some(e) = ram[0xC5..0xC5 + 40].chunks(3).take_while(|e| e[0] != 0xFF).find(|e| e[2] == sprite) {
+                            let (sx, sy) = (e[0] as i32 + 4, e[1] as i32 + 4);
+                            if let Some(h) = crate::gamestate::hotspots(crate::gamestate::room())
+                                .into_iter()
+                                .find(|h| (h.0..h.1).contains(&sx) && (h.2..h.3).contains(&sy))
+                            {
+                                objects.insert(0, ui::Object { paint: (x0, y0, x1, y1), target: ((h.0 + h.1) / 2, (h.2 + h.3) / 2) });
+                            }
+                        }
                         for y in y0.max(0)..y1.min(112) {
                             for x in x0.max(0)..x1.min(112) {
                                 sprites[((y * 112 + x) * 4 + 3) as usize] = 0;
@@ -535,6 +549,7 @@ impl App {
         } else {
             self.layout = None;
         }
+        self.objects = objects;
         let panel_pixels = if with_panel { Some(self.paint_panel()) } else { None };
         let panel = panel_pixels.as_ref().map(|pixels| Panel {
             pixels,
@@ -568,6 +583,7 @@ impl App {
                         scene: painted,
                         painting: self.art.contains_key(&painted),
                         layers: &layers,
+                        objects: &self.objects,
                         mouse,
                         waiting,
                     },
@@ -990,6 +1006,7 @@ pub extern "C" fn platform_open(scale: c_int, settings: *const DvConfig) -> c_in
         layout: None,
         font: None,
         text_open: false,
+        objects: Vec::new(),
     };
     let mut platform = Platform { event_loop, app, next_frame: Instant::now() };
     for _ in 0..100 {

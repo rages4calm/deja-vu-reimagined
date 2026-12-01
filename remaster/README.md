@@ -39,7 +39,9 @@ sprites (the coat) are drawn over the painting, or replaced by a painted layer (
 while the game shows them. Doors work the same way: a room is painted once, and each state the game
 shows with a different picture (a door open, someone in the doorway) is a layer over it,
 `scene_BB_door_DD.png`, shown while the game would show picture DD. Object layers can name their
-sprite too, `scene_4A_obj_20.png`. `remaster/tools/art_plan.py` lists what's left to paint.
+sprite too, `scene_4A_obj_20.png`. A click anywhere on a painted object goes to that object's own
+clickable area, which can be as small as 8 x 8 NES pixels, so a painting that puts it a little to one
+side still clicks the way it looks. `remaster/tools/art_plan.py` lists what's left to paint.
 `dejavu-remaster --export-scenes art/reference --rom ROM --movie FILE.inp` writes the reference
 pictures and 3:2 guides it uses (game data: never committed).
 
