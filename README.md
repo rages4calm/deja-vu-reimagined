@@ -58,7 +58,17 @@ on the original button or spot, so the game can't tell the difference.
 Everything from the faithful port still works: its settings, saves (compatible with emulator saves),
 optional bug and typo fixes, widescreen, gamepads and the F1 menu.
 
-## Build and play
+## Download and play (Windows)
+
+1. Download **DejaVu-Reimagined-…-Windows.zip** from the
+   [releases page](https://github.com/rages4calm/deja-vu-reimagined/releases) and unzip it.
+2. Run `DejaVu-Reimagined.exe`. The first time, it asks for your *Deja Vu (USA)* ROM and keeps what it
+   needs, so you only do it once. (Or drop the ROM onto the program.)
+
+Windows may warn about an unrecognized program, as it isn't signed: "More info", then "Run anyway".
+The program-only zip is for updating an install you already have, keeping its art folder.
+
+## Build it yourself
 
 On Windows (it's the only system tried so far). You need [Rust](https://rustup.rs/) with the MSVC
 toolchain, Visual Studio's C tools ("Desktop development with C++"), and
@@ -82,9 +92,10 @@ Put your dump of *Deja Vu (USA)* in the repository's root folder as `Deja Vu (US
 target/release/dejavu-remaster "../Deja Vu (USA).nes"
 ```
 
-The paintings and interface pieces go in `art/hd/` and `art/ui/` and aren't in the repository yet: the
-set is still being made and will be offered as a separate download. Without them it runs with the
-original NES picture in the new layout, or press F3 for the classic screen.
+The paintings and interface pieces aren't in the repository (they're hundreds of megabytes); they come
+with the release download, in its `art` folder. Copy that folder next to the program you built, or into
+the repository's `art/`. Without them it runs with the original NES picture in the new layout, or press
+F3 for the classic screen.
 
 | Key | What it does |
 |---|---|

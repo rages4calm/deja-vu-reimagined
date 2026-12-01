@@ -22,7 +22,7 @@ fontdue = "0.9"
 librashader = { version = "0.12", default-features = false, features = ["runtime-wgpu", "presets", "preprocess"] }
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61", features = ["Win32_UI_WindowsAndMessaging", "Win32_Foundation"] }
+windows-sys = { version = "0.61", features = ["Win32_UI_WindowsAndMessaging", "Win32_Foundation", "Win32_UI_Controls_Dialogs"] }
 
 [build-dependencies]
 cc = "1"

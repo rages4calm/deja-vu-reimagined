@@ -28,3 +28,6 @@ art/ui/
 
 # The art prompts: a working file, kept locally
 art/PROMPTS.md
+
+# Release packaging output
+dist/
