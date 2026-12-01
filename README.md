@@ -8,6 +8,13 @@ You need your own copy of the game (*Deja Vu (USA)* for the NES). Nothing from t
 
 **Discord:** `chrono.trigger` (project author)
 
+![The street outside Joe's Bar: the original NES screen on the left, Deja Vu: Reimagined on the right](docs/screenshots/before_after.jpg)
+
+| | |
+|---|---|
+| ![Inside Joe's Bar](docs/screenshots/bar.jpg) | ![An apartment uptown](docs/screenshots/apartment.jpg) |
+| ![Pete's All Nite Gunpalace](docs/screenshots/gunshop.jpg) | ![The street outside Joe's Bar](docs/screenshots/street.jpg) |
+
 > **Work in progress.** The new interface works, and the first rooms are painted. The rest of the
 > paintings are being made now. Until a room has its painting, it shows the original
 > NES picture, large, in the same layout.
