@@ -79,6 +79,7 @@ extern "C" {
     pub static mut g_room_on_screen: c_int;
 
     pub static mut g_pointer_on: c_int;
+    pub static mut g_warp_room: c_int; // src/game.c: a room for the input loop to go to, for tests
 
     pub fn pointer_move(x: c_int, y: c_int);
     pub fn pointer_button(right: c_int, down: c_int);

@@ -3,6 +3,7 @@
 //! src/platform.rs answers its src/platform.h.
 mod art;
 mod audio;
+mod control;
 mod export;
 mod ffi;
 mod font;
@@ -12,6 +13,7 @@ mod keys;
 mod layout;
 mod looks;
 mod platform;
+mod tour;
 mod ui;
 
 use std::ffi::CString;

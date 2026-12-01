@@ -4,6 +4,8 @@
 #include "variables.h"
 #include "video_geometry.h"
 
+int g_warp_room = -1;  // see the input loop below
+
 // reset (7:E800), at power-on and when main ends: the PPU, the sound and all of RAM from the start.
 // Returns where it carries on, main. Only the 6502 jumps here, so there is no guard: the bridge
 // doesn't call the hook when the next NMI is a lag frame inside. After the waits below this code
@@ -81,6 +83,12 @@ uint16_t game_main(void) {
     emu_set_a(0xFF);
     show_intro_once();
     do {  // input_loop
+      // For tests only (the remaster's DV_CONTROL "warp"): go to a room as a script would. -1 is none.
+      if(g_warp_room >= 0) {
+        uint8_t to = (uint8_t)g_warp_room;
+        g_warp_room = -1;
+        enter_room(to);
+      }
       far_call_8000(0x6A);
       far_call_8020(0x65);
       wait_vblank_and_hide_sprites();

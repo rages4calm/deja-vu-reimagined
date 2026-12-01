@@ -165,7 +165,7 @@ impl App {
     fn set_mouse_captured(&mut self, captured: bool) {
         self.mouse_captured = captured;
         self.confined = None; // asked again from the top when it is taken back
-        if let Some(window) = &self.window {
+        if let Some(window) = self.window.as_ref().filter(|_| !fast_capture()) {
             window.set_cursor_visible(!captured);
         }
         self.confine_mouse();
@@ -184,6 +184,9 @@ impl App {
     /// winit's own Confined grab isn't used: on Windows it held the cursor still in the window's middle.
     fn confine_mouse(&mut self) {
         let Some(window) = &self.window else { return };
+        if fast_capture() {
+            return; // a headless run never touches the real mouse (its window isn't even shown)
+        }
         let want = if self.mouse_captured && self.focused && self.layout.is_some() {
             let origin = window.inner_position().unwrap_or_default();
             let size = window.inner_size();
@@ -530,6 +533,9 @@ impl App {
                         // where a click on it goes: the middle of the clickable area under the sprite's
                         // first tile (its place on the list is its top left)
                         if let Some(e) = ram[0xC5..0xC5 + 40].chunks(3).take_while(|e| e[0] != 0xFF).find(|e| e[2] == sprite) {
+                            // The game's own sprite goes too, wherever the painting put the object: the
+                            // pixels joined to its first tile, as a painting may put it to one side.
+                            hide_sprite_at(&mut sprites, e[0] as i32 - crate::layout::PICTURE.0 as i32, e[1] as i32 - crate::layout::PICTURE.1 as i32);
                             let (sx, sy) = (e[0] as i32 + 4, e[1] as i32 + 4);
                             if let Some(h) = crate::gamestate::hotspots(crate::gamestate::room())
                                 .into_iter()
@@ -654,10 +660,28 @@ fn exits_ink() -> Vec<u8> {
 
 /// The game shows its "more to read" bullet, a sprite in the text window's area, while it waits for a
 /// press at the end of a page.
+pub fn more_marker() -> bool {
+    more_marker_shown()
+}
+
 fn more_marker_shown() -> bool {
     let full = unsafe { std::slice::from_raw_parts(ffi::dv_picture_indexed(), SCREEN_W * SCREEN_H) };
     let bg = unsafe { std::slice::from_raw_parts(ffi::dv_picture_background(), SCREEN_W * SCREEN_H) };
     (152 * SCREEN_W..SCREEN_H * SCREEN_W).any(|i| full[i] != bg[i])
+}
+
+/// Clears, in the 112 x 112 RGBA of the picture's sprites, the sprite whose first tile is at (x, y): every
+/// drawn pixel joined to that tile, up to 48 pixels from it (a metasprite is at most a few tiles).
+fn hide_sprite_at(sprites: &mut [u8], x: i32, y: i32) {
+    let drawn = |s: &[u8], px: i32, py: i32| (0..112).contains(&px) && (0..112).contains(&py) && s[((py * 112 + px) * 4 + 3) as usize] != 0;
+    let mut todo: Vec<(i32, i32)> = (y..y + 8).flat_map(|py| (x..x + 8).map(move |px| (px, py))).collect();
+    while let Some((px, py)) = todo.pop() {
+        if (px - x).abs() > 48 || (py - y).abs() > 48 || !drawn(sprites, px, py) {
+            continue;
+        }
+        sprites[((py * 112 + px) * 4 + 3) as usize] = 0;
+        todo.extend([(px + 1, py), (px - 1, py), (px, py + 1), (px, py - 1)]);
+    }
 }
 
 /// DV_FAST=1: for taking screenshots of a recorded movie (--movie, --frames, --screenshot), as fast as
@@ -670,6 +694,12 @@ fn fast_capture() -> bool {
 /// F12's picture: what the window shows of the game, filter and all, as a BMP and a PNG beside it.
 fn write_screenshot(shot: &Shot, path: &str) {
     let (w, h) = (shot.width as usize, shot.height as usize);
+    if path.ends_with(".png") {
+        if let Ok(png) = CString::new(path) {
+            unsafe { ffi::png_write_rgb(png.as_ptr(), shot.rgb.as_ptr(), w as c_int, h as c_int, (w * 3) as c_int) };
+        }
+        return;
+    }
     let _ = write_bmp(path, &shot.rgb, w, h);
     if let Some(stem) = path.strip_suffix(".bmp") {
         if let Ok(png) = CString::new(format!("{stem}.png")) {
@@ -710,7 +740,9 @@ impl ApplicationHandler for App {
         let Some(size) = self.want_size else { return };
         let mut attributes = Window::default_attributes().with_title("Deja Vu").with_inner_size(size).with_resizable(true);
         if fast_capture() {
-            attributes = attributes.with_active(false); // a capture doesn't take the keyboard from whoever is working
+            // a capture or a scripted run is headless: the window is never shown and never takes the
+            // keyboard from whoever is working (it's still drawn into, for screenshots)
+            attributes = attributes.with_active(false).with_visible(false);
         }
         if self.want_fullscreen {
             attributes = attributes.with_fullscreen(Some(Fullscreen::Borderless(None)));
@@ -1103,6 +1135,9 @@ pub extern "C" fn platform_open(scale: c_int, settings: *const DvConfig) -> c_in
 
 #[no_mangle]
 pub extern "C" fn platform_open_audio(sample_rate: u32) {
+    if fast_capture() {
+        return; // a capture or a scripted run is silent: no sound device is opened at all
+    }
     with(|p| match Audio::open(sample_rate) {
         Ok(audio) => p.app.audio = Some(audio),
         Err(e) => eprintln!("dejavu: no sound: {e}"),
@@ -1131,11 +1166,29 @@ pub extern "C" fn platform_drop_audio() {
 #[no_mangle]
 pub extern "C" fn platform_frame(_rgb: *const u32, pad: *mut u8, screenshot: *const c_char) -> c_int {
     // _rgb is the same frame as dv_picture_indexed() through the palette: the GPU makes its own.
-    let screenshot = (!screenshot.is_null()).then(|| unsafe { CStr::from_ptr(screenshot) }.to_string_lossy().into_owned());
+    let screenshot = (!screenshot.is_null())
+        .then(|| unsafe { CStr::from_ptr(screenshot) }.to_string_lossy().into_owned())
+        .or_else(crate::tour::frame);
+    if screenshot.is_some() {
+        crate::tour::finish();
+    }
     with(|p| {
         p.pump();
-        unsafe { *pad = p.app.read_buttons() };
-        p.app.draw(false, screenshot.as_deref());
+        let buttons = p.app.read_buttons();
+        let in_room = unsafe { ffi::g_room_on_screen } != 0;
+        let text_open = in_room && crate::gamestate::text_window_open();
+        let waiting = text_open && more_marker_shown();
+        let mut control_shot = None;
+        unsafe {
+            *pad = match crate::control::frame(text_open, waiting) {
+                Some((b, shot)) => {
+                    control_shot = shot;
+                    b
+                }
+                None => buttons,
+            }
+        };
+        p.app.draw(false, screenshot.as_deref().or(control_shot.as_deref()));
         if p.app.paused {
             p.hold_paused();
         }
