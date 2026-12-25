@@ -21,7 +21,8 @@ int save_file_update(const char *path, const uint8_t *sram, char *err, size_t er
 
 // Takes `sram` as what the file already holds, without writing: for after a kept moment is put
 // back, when the save RAM went backward on purpose and the file isn't behind — it's newer, and
-// only the game's own saving moves the file. The next change the game makes will still be written.
+// only the game's own saving moves the file. The next change the game makes will still be written, but
+// only the part of the save RAM it is in (one of the three files, or the backup of the state).
 void save_file_adopt(const uint8_t *sram);
 
 // Makes a folder for a save, if there isn't one. Returns 0 if it's there now, or -1.

@@ -179,9 +179,18 @@ static void test_adopt(void) {
   save_file_adopt(sram);
   CHECK(save_file_update(save_path, sram, err, sizeof(err)) == 0);
   CHECK(file_is(save_path, other, kSaveSize));  // a rewind moved nothing
-  sram[100] ^= 0xFF;  // the game saves something new, and that does move it
+  // Going through a door writes the game's backup of the state at $7E00, with no saving by the player:
+  // the three files keep the newer saves.
+  static uint8_t expected[kSaveSize];
+  memcpy(expected, other, kSaveSize);
+  sram[0x1E00] ^= 0xFF;
+  memcpy(expected + 0x1810, sram + 0x1810, kSaveSize - 0x1810);
   CHECK(save_file_update(save_path, sram, err, sizeof(err)) == 0);
-  CHECK(file_is(save_path, sram, kSaveSize));
+  CHECK(file_is(save_path, expected, kSaveSize));
+  sram[100] ^= 0xFF;  // the game saves something new in file 1, and that does move it, but not files 2 and 3
+  memcpy(expected + 0x10, sram + 0x10, 0x800);
+  CHECK(save_file_update(save_path, sram, err, sizeof(err)) == 0);
+  CHECK(file_is(save_path, expected, kSaveSize));
 }
 
 int main(int argc, char **argv) {
