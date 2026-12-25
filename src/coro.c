@@ -41,15 +41,40 @@ struct Coro {
   void *thread_base, *thread_limit;  // the thread's own stack bounds, back to them when we yield
 };
 
+// The first C that runs on a new stack.
+void coro_start(Coro *c) {
+  c->fn(c->arg);
+  c->done = 1;
+  for(;;) {
+    coro_yield();  // a coroutine's function must never return
+  }
+}
+
+#if defined(_MSC_VER) && !defined(__clang__)
+
+// Visual Studio's compiler takes no assembly here, so it gets the pieces below from coro_msvc.asm.
+void coro_switch(void *from[2], void *const to[2]);
+void coro_bootstrap(void);
+
+#else
+
 // The switch, in the few instructions it takes: park our registers on our own stack, leave
 // where we are (every park unwinds through coro_reenter below), and continue at the other
 // stack's parked place. The two functions below are the only code that runs between the
 // thread's stack and a coroutine's, so nothing needs to know about the other one's frames.
+// xmm6 to xmm15 are among the registers a call leaves alone on Windows. The 168 bytes hold
+// them, and 8 more so that they stand on a multiple of 16, which movaps wants.
 // used, because the code that names them is inside a string the compiler can't read.
 __attribute__((naked)) __attribute__((used)) static void coro_switch(void *from[2], void *const to[2]) {
   __asm__ volatile(
       "pushq %rbp\n\tpushq %rbx\n\tpushq %rdi\n\tpushq %rsi\n\tpushq %r12\n\t"
       "pushq %r13\n\tpushq %r14\n\tpushq %r15\n\t"
+      "subq $168, %rsp\n\t"
+      "movaps %xmm6, (%rsp)\n\tmovaps %xmm7, 16(%rsp)\n\t"
+      "movaps %xmm8, 32(%rsp)\n\tmovaps %xmm9, 48(%rsp)\n\t"
+      "movaps %xmm10, 64(%rsp)\n\tmovaps %xmm11, 80(%rsp)\n\t"
+      "movaps %xmm12, 96(%rsp)\n\tmovaps %xmm13, 112(%rsp)\n\t"
+      "movaps %xmm14, 128(%rsp)\n\tmovaps %xmm15, 144(%rsp)\n\t"
       "movq %rsp, (%rcx)\n\t"
       "leaq coro_reenter(%rip), %rax\n\t"
       "movq %rax, 8(%rcx)\n\t"  // a parked place always wakes by unwinding
@@ -63,17 +88,15 @@ __attribute__((naked)) __attribute__((used)) static void coro_switch(void *from[
 // went away holding everything they need in the frames above.
 __attribute__((naked)) __attribute__((used)) static void coro_reenter(void) {
   __asm__ volatile(
+      "movaps (%rsp), %xmm6\n\tmovaps 16(%rsp), %xmm7\n\t"
+      "movaps 32(%rsp), %xmm8\n\tmovaps 48(%rsp), %xmm9\n\t"
+      "movaps 64(%rsp), %xmm10\n\tmovaps 80(%rsp), %xmm11\n\t"
+      "movaps 96(%rsp), %xmm12\n\tmovaps 112(%rsp), %xmm13\n\t"
+      "movaps 128(%rsp), %xmm14\n\tmovaps 144(%rsp), %xmm15\n\t"
+      "addq $168, %rsp\n\t"
       "popq %r15\n\tpopq %r14\n\tpopq %r13\n\tpopq %r12\n\t"
       "popq %rsi\n\tpopq %rdi\n\tpopq %rbx\n\tpopq %rbp\n\t"
       "ret\n\t");
-}
-
-__attribute__((used)) static void coro_start(Coro *c) {
-  c->fn(c->arg);
-  c->done = 1;
-  for(;;) {
-    coro_yield();  // a coroutine's function must never return
-  }
 }
 
 // The first thing that runs on a new stack: it picks up the coroutine pointer create left
@@ -85,6 +108,8 @@ __attribute__((naked)) static void coro_bootstrap(void) {
       "leaq coro_start(%rip), %rax\n\t"
       "jmpq *%rax\n\t");
 }
+
+#endif
 
 Coro *coro_create(void (*fn)(void *), void *arg, size_t stack_size) {
   Coro *c = calloc(1, sizeof(*c));
@@ -102,7 +127,8 @@ Coro *coro_create(void (*fn)(void *), void *arg, size_t stack_size) {
   c->stack_size = stack_size;
   c->fn = fn;
   c->arg = arg;
-  void **top = (void **)((char *)c->stack + stack_size) - 1;
+  // Above the return address (here: c), every function on Windows may use 32 bytes its caller left it.
+  void **top = (void **)((char *)c->stack + stack_size) - 5;
   *top = c;  // where the game first runs, coro_bootstrap finds it
   c->rsp = top;
   c->rip = (void *)coro_bootstrap;
@@ -221,9 +247,8 @@ void coro_put(Coro *c, const void *state) {
   c->ctx.uc_stack.ss_sp = c->stack;  // the snapshot's own addresses don't live here
   c->ctx.uc_stack.ss_size = c->stack_size;
   c->ctx.uc_link = NULL;
-#ifdef __linux__
-  c->ctx.uc_mcontext.fpregs = &c->ctx.uc_mcontext.fpregs;  // and its registers about their own
-#endif
+  // On x86 a context also points at the floating-point state inside itself. The bytes came from this
+  // same coroutine, so that address is still right.
   memcpy(c->stack, (const char *)state + sizeof(c->ctx), c->stack_size);
 }
 

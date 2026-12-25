@@ -661,6 +661,8 @@ the list, and sprite kind 2. It stays in the source, as the checks need it: a ma
     are now matched only at the end of a routine that can wait, and at waits.
 - **Without the ROM** (CTests run in CI): `tests/test_cpu6502.c` (`cpu6502`) checks cycle
   counts, page crossings, flags, the stack, `JMP ($xxFF)` and the order of bus reads.
+  `tests/test_coro.c` (`coro`) checks that a coroutine and its caller take turns without
+  disturbing each other's numbers, and that a kept pause can be put back.
   `tests/test_bridge.c` (`bridge`) runs a small made-up program with and without ported
   routines. It checks each way an NMI is placed: running the original instead (also for
   code done inline), going on as original code after a wait inside a routine that pushed,

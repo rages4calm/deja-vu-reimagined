@@ -23,6 +23,11 @@ add_library(dv_core STATIC src/cpu6502.c src/nes_hw.c src/coro.c src/dv_cpu_infr
             src/slot_machine.c src/menus.c src/sound.c src/game.c src/ppu_render.c src/apu.c
             src/assets.c src/save_file.c src/config.c src/text_fixes.c src/pointer.c src/video_geometry.c
             src/png.c src/menu.c)
+# The context switch in coro.c is assembly, which Visual Studio's compiler takes only as a file of its own.
+if(CMAKE_C_COMPILER_ID STREQUAL "MSVC")
+  enable_language(ASM_MASM)
+  target_sources(dv_core PRIVATE src/coro_msvc.asm)
+endif()
 target_include_directories(dv_core PUBLIC src)
 if(NOT WIN32)
   target_link_libraries(dv_core PUBLIC m)
@@ -49,6 +54,8 @@ add_custom_command(TARGET dejavu POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_if_
                    ${CMAKE_SOURCE_DIR}/dejavu.ini $<TARGET_FILE_DIR:dejavu>)
 add_executable(test_cpu6502 tests/test_cpu6502.c src/cpu6502.c)
 target_include_directories(test_cpu6502 PRIVATE src)
+add_executable(test_coro tests/test_coro.c)
+target_link_libraries(test_coro PRIVATE dv_core)
 add_executable(test_bridge tests/test_bridge.c)
 target_link_libraries(test_bridge PRIVATE dv_core)
 add_executable(test_sound tests/test_sound.c)
@@ -77,10 +84,10 @@ add_executable(test_png tests/test_png.c)
 target_link_libraries(test_png PRIVATE dv_core)
 add_executable(test_menu tests/test_menu.c)
 target_link_libraries(test_menu PRIVATE dv_core)
-foreach(target dv_core dejavu test_cpu6502 test_bridge test_sound test_game test_pointer test_apu test_palette
+foreach(target dv_core dejavu test_cpu6502 test_coro test_bridge test_sound test_game test_pointer test_apu test_palette
         test_save_file test_config test_video_geometry test_text_fixes test_assets test_state test_png test_menu)
   if(MSVC)
-    target_compile_options(${target} PRIVATE /W4)
+    target_compile_options(${target} PRIVATE $<$<COMPILE_LANGUAGE:C>:/W4>)
   else()
     target_compile_options(${target} PRIVATE -Wall -Wextra)
   endif()
@@ -89,6 +96,7 @@ endforeach()
 enable_testing()
 add_test(NAME smoke COMMAND dejavu --help)
 add_test(NAME cpu6502 COMMAND test_cpu6502)
+add_test(NAME coro COMMAND test_coro)
 add_test(NAME bridge COMMAND test_bridge)
 add_test(NAME apu COMMAND test_apu)
 add_test(NAME palette COMMAND test_palette)
@@ -109,9 +117,11 @@ set(DV_BUILD_ROM ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/build_rom.py
     --rom "${DV_ROM}" --out ${CMAKE_BINARY_DIR}/rom/dejavu.nes)
 if(EXISTS "${DV_ROM}")
   # The game's data next to the program, so that it runs from anywhere (src/assets.h). A wrong ROM there
-  # shouldn't stop the build; the game and the test rom_hash say so when they run.
+  # shouldn't stop the build; the game and the test rom_hash say so when they run. So Python runs it, and
+  # doesn't pass its failure on. VERBATIM, for the brackets in the ROM's name.
   add_custom_command(TARGET dejavu POST_BUILD
-                     COMMAND dejavu --extract-assets "${DV_ROM}" || (exit 0))
+                     COMMAND ${Python3_EXECUTABLE} -c "import subprocess, sys; subprocess.run(sys.argv[1:])"
+                             $<TARGET_FILE:dejavu> --extract-assets "${DV_ROM}" VERBATIM)
   add_test(NAME rom_hash COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/check_rom.py "${DV_ROM}")
   add_test(NAME assets COMMAND test_assets ${CMAKE_BINARY_DIR} "${DV_ROM}")
   # Saving and loading in real play, which the TAS movies never do.
