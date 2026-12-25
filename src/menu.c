@@ -80,7 +80,7 @@ typedef struct RatioChoice {
 } RatioChoice;
 
 static const RatioChoice kRatios[] = {
-    {kRatioStock, 0, "OFF"},  {kRatioFit, 0, "FIT"}, {16, 9, "16:9"},
+    {kRatioStock, kRatioStock, "OFF"}, {kRatioFit, kRatioFit, "FIT"}, {16, 9, "16:9"},
     {16, 10, "16:10"},        {21, 9, "21:9"},       {32, 9, "32:9"},
 };
 

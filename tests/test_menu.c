@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include "menu.h"
+#include "video_geometry.h"
 
 static int failures;
 
@@ -80,6 +81,17 @@ int main(void) {
   menu.ratio_h = 4;
   CHECK(!strcmp((menu_row_value(&menu, 1, text, sizeof(text)), text), "5:4"));
   menu_turn(&menu, 0);
+  CHECK(!strcmp((menu_row_value(&menu, 1, text, sizeof(text)), text), "OFF"));
+
+  // The settings' own "fit" and "off", as they come from dejavu.ini, are stops on the list too.
+  CHECK(!video_parse_ratio("fit", &settings.ratio_w, &settings.ratio_h));
+  menu_open(&menu, &settings);
+  CHECK(!strcmp((menu_row_value(&menu, 1, text, sizeof(text)), text), "FIT"));
+  menu.row = 1;
+  menu_turn(&menu, 0);
+  CHECK(!strcmp((menu_row_value(&menu, 1, text, sizeof(text)), text), "16:9"));
+  CHECK(!video_parse_ratio("off", &settings.ratio_w, &settings.ratio_h));
+  menu_open(&menu, &settings);
   CHECK(!strcmp((menu_row_value(&menu, 1, text, sizeof(text)), text), "OFF"));
 
   // The flips: each sets only its own bit.
